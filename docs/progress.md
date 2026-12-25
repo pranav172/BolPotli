@@ -33,3 +33,12 @@
 - **Automated checks:**
   - `python -m unittest test_day1.py tests/test_domain.py tests/test_http.py -v`: **20 passed, 0 failed** (2.64s).
   - `python evals/run_eval.py`: **30/30 passed**.
+
+## 2026-12-26 — Day 1 Live Milestone Verified (Saaras v4)
+
+- **Live API verified:** Real 12-second Hindi voice clip recorded locally and transcribed via **Sarvam Saaras v4** (`POST /transcribe`) with word-timed phrase rows (`0:01`, `0:04`, `0:10`). Saved to local SQLite + blob store and replayed with real decoded waveform.
+- **Safety & UX polish:**
+  - One-shot transcription lock per clip (`Transcribed (1 call used)`) so accidental double-clicks cannot burn extra API credits.
+  - Prominent **`Record a voice note`** primary button placed at the top of the desktop sidebar.
+  - Enabled `autoGainControl`, `echoCancellation`, and `noiseSuppression` on `getUserMedia` + gentle power-curve waveform scaling for quieter microphones.
+  - Clean `Ctrl+C` shutdown in `server.py`.

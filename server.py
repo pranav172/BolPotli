@@ -419,4 +419,7 @@ if __name__ == "__main__":
     get_service()
     with ThreadingHTTPServer((HOST_ADDR, DEFAULT_PORT), App) as srv:
         print(f"Open http://{HOST}   |   " + ("Key configured" if KEY else "Offline") + "   |   Ctrl+C to stop")
-        srv.serve_forever()
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            print("\nBolPotli stopped cleanly.")

@@ -374,6 +374,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 
     <!-- DESKTOP LEFT SIDEBAR: Always visible >= 960px -->
     <aside class="desktop-sidebar" aria-label="All recordings">
+      <button type="button" class="record-btn" id="sidebar-record-btn" style="width:100%;padding:14px 16px;font-size:15px;min-height:52px">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        <span>Record a voice note</span>
+      </button>
       <div id="sb-personal-wrap" hidden>
         <div class="lib-section-label">Your recordings</div>
         <div id="sb-personal-list" class="lib-list"></div>
@@ -562,6 +566,7 @@ let recReturnMem=ALOO_FIXTURE
 let recStream=null,mediaRec=null,recChunks=[],recTimer=null,recSec=0,recActive=false,recRequesting=false,recStoppedOnce=false
 let liveAudioCtx=null,liveAnalyser=null,liveWaveRaf=null,liveBars=Array(68).fill(4)
 let playWaveRaf=null
+let clipTranscribed=false
 let pendingBlob=null,pendingUrl=null,pendingTranscript='',pendingLang='',pendingWords=[]
 
 const extMap={'audio/wav':'wav','audio/x-wav':'wav','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/webm':'webm','audio/mpeg':'mp3','audio/ogg':'ogg','audio/aac':'aac'}
@@ -680,7 +685,8 @@ async function decodeRealAudio(src){
       if(max>globalMax)globalMax=max
       rawPeaks.push(max)
     }
-    realPeaks=rawPeaks.map(v=>Math.max(5,Math.round((v/globalMax)*46)))
+    // Gentle power curve so quiet speech bars remain expressive next to a louder click
+    realPeaks=rawPeaks.map(v=>Math.max(5,Math.round(Math.pow(v/globalMax,0.58)*46)))
     ctx.close().catch(()=>{})
     renderWaveform()
   }catch{realPeaks=null;renderWaveform()}
@@ -948,10 +954,13 @@ function openRecorder(mode){
   $('mic-action-btn').setAttribute('aria-label','Start recording')
   $('rec-capture-panel').hidden=false;$('rec-review-panel').hidden=true
   $('sarvam-consent').checked=false;$('review-transcribe-btn').disabled=true
+  $('review-transcribe-btn').textContent='Transcribe with Saaras'
+  clipTranscribed=false
   $('review-text-wrap').hidden=true;$('text').value=''
   showView('record')
 }
 $('header-record-btn').onclick=()=>openRecorder('new')
+$('sidebar-record-btn').onclick=()=>openRecorder('new')
 function closeRecorder(){
   stopMic()
   currentMem=recReturnMem;renderDetail();showView('detail')
@@ -991,7 +1000,9 @@ $('mic-action-btn').onclick=async()=>{
   }
   recRequesting=true;$('rec-state').textContent='Requesting microphone…'
   try{
-    recStream=await navigator.mediaDevices.getUserMedia({audio:true})
+    recStream=await navigator.mediaDevices.getUserMedia({
+      audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
+    })
     const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t))
     mediaRec=new MediaRecorder(recStream,mime?{mimeType:mime}:{})
     recChunks=[];recStoppedOnce=false
@@ -1057,23 +1068,33 @@ $('mic-action-btn').onclick=async()=>{
 }
 
 $('sarvam-consent').onchange=()=>{
-  $('review-transcribe-btn').disabled=!apiConfigured||!$('sarvam-consent').checked||!pendingBlob
+  $('review-transcribe-btn').disabled=clipTranscribed||!apiConfigured||!$('sarvam-consent').checked||!pendingBlob
 }
 $('review-transcribe-btn').onclick=async()=>{
-  if(!apiConfigured||!pendingBlob||!$('sarvam-consent').checked)return
+  if(clipTranscribed||!apiConfigured||!pendingBlob||!$('sarvam-consent').checked)return
   const kind=(pendingBlob.type||'audio/webm').split(';')[0]
   if(!extMap[kind]){announce('Unsupported audio format.');return}
   $('review-transcribe-btn').disabled=true
+  $('review-transcribe-btn').textContent='Transcribing…'
   announce('Sending clip to Sarvam Saaras…')
   try{
     const r=await fetch('/transcribe',{method:'POST',headers:{'Content-Type':kind,'X-BolPotli':'1'},body:pendingBlob})
     const j=await r.json()
-    if(!r.ok){announce(j.error||'Transcription failed. Keep the original.');return}
+    if(!r.ok){
+      $('review-transcribe-btn').textContent='Transcribe with Saaras'
+      announce(j.error||'Transcription failed. Keep the original.');return
+    }
+    clipTranscribed=true
     pendingTranscript=j.transcript||'';pendingLang=j.language||'';pendingWords=j.rows||[]
     $('text').value=pendingTranscript;$('review-text-wrap').hidden=false
+    $('review-transcribe-btn').textContent='Transcribed (1 call used)'
     announce('Transcript ready.')
-  }catch{announce('Network error. Save locally.')}
-  finally{$('review-transcribe-btn').disabled=!apiConfigured||!$('sarvam-consent').checked}
+  }catch{
+    $('review-transcribe-btn').textContent='Transcribe with Saaras'
+    announce('Network error. Save locally.')
+  }finally{
+    $('review-transcribe-btn').disabled=clipTranscribed||!apiConfigured||!$('sarvam-consent').checked
+  }
 }
 
 $('review-save-btn').onclick=async()=>{
