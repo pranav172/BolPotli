@@ -177,12 +177,44 @@ button,input,select,textarea{font:inherit;color:inherit}
 .detail-title{
   font-family:Georgia,"Times New Roman",serif;
   font-weight:400;
-  font-size:clamp(2.125rem,7vw,3.6rem);
-  line-height:1.4;
-  letter-spacing:-1px;
+  font-size:clamp(2rem,4.5vw,3.1rem);
+  line-height:1.25;
+  letter-spacing:-0.8px;
   margin:0;
   overflow-wrap:anywhere;
 }
+.api-pill{
+  font-size:12px;font-weight:500;color:var(--muted);
+  background:var(--followup);padding:4px 10px;border-radius:999px;
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.gain-row{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);
+}
+.gain-btn{
+  padding:4px 10px;border-radius:999px;border:1px solid var(--divider);
+  background:transparent;color:var(--muted);font-size:12px;font-weight:500;cursor:pointer;
+}
+.gain-btn[aria-pressed="true"]{
+  background:var(--ink);color:var(--paper);border-color:var(--ink);
+}
+.search-input{
+  width:100%;padding:10px 12px;border-radius:10px;
+  border:1px solid var(--divider);background:var(--paper);color:var(--ink);
+  font-size:14px;
+}
+.meta-input{
+  width:100%;padding:10px 12px;border-radius:10px;
+  border:1px solid var(--divider);background:var(--paper);color:var(--ink);
+  font-size:15px;
+}
+.mobile-rec-bar{
+  display:none;position:fixed;left:0;right:0;bottom:0;z-index:20;
+  padding:12px 20px calc(12px + env(safe-area-inset-bottom));
+  background:var(--paper);border-top:1px solid var(--divider);
+  justify-content:center;
+}
+.mobile-rec-bar .record-btn{width:100%;max-width:340px;padding:14px 20px;font-size:15px}
 
 /* Audio & 68-bar SVG waveform */
 .audio-row{
@@ -325,11 +357,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* Tablet & phone: collapse sidebar cleanly to single full-width column */
 @media(max-width:959px){
-  .app-frame{padding:16px 24px 36px;gap:16px}
+  .app-frame{padding:16px 24px 96px;gap:16px}
   .main-shell{display:block}
   .desktop-sidebar,.shell-divider{display:none}
   .back-btn{display:inline-flex}
   .wave-svg{height:52px}
+  body:not([data-recording="true"]) .mobile-rec-bar{display:flex}
 }
 @media(max-width:650px){
   .app-frame{padding:16px 16px 32px}
@@ -360,12 +393,9 @@ button,input,select,textarea{font:inherit;color:inherit}
       <span class="brand-hi" lang="hi">बोलपोटली</span>
     </button>
 
-    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch to dark mode"></button>
+    <span id="api-counter" class="api-pill" style="margin-left:auto" title="Live Sarvam API calls made in this server session">0 API calls</span>
 
-    <button type="button" class="record-btn" id="header-record-btn">
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-      <span>Record</span>
-    </button>
+    <button type="button" class="theme-btn" id="theme-btn" style="margin-left:0" aria-label="Switch to dark mode"></button>
   </header>
 
   <main id="main-content" class="main-shell" tabindex="-1">
@@ -376,8 +406,10 @@ button,input,select,textarea{font:inherit;color:inherit}
     <aside class="desktop-sidebar" aria-label="All recordings">
       <button type="button" class="record-btn" id="sidebar-record-btn" style="width:100%;padding:14px 16px;font-size:15px;min-height:52px">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-        <span>Record a voice note</span>
+        <span>New recording</span>
       </button>
+      <label for="sb-search" class="sr-only">Search recordings</label>
+      <input type="search" id="sb-search" class="search-input" placeholder="Search recordings or phrases">
       <div id="sb-personal-wrap" hidden>
         <div class="lib-section-label">Your recordings</div>
         <div id="sb-personal-list" class="lib-list"></div>
@@ -420,6 +452,12 @@ button,input,select,textarea{font:inherit;color:inherit}
           </div>
         </div>
         <audio controls id="detail-audio" class="sr-only" aria-label="Original recording"></audio>
+      </div>
+      <div class="gain-row" id="gain-row" hidden>
+        <span>Playback volume</span>
+        <button type="button" class="gain-btn" data-gain="1" aria-pressed="true">Original</button>
+        <button type="button" class="gain-btn" data-gain="2" aria-pressed="false">+6 dB</button>
+        <button type="button" class="gain-btn" data-gain="4" aria-pressed="false">+12 dB</button>
       </div>
 
       <!-- Underlined tabs -->
@@ -475,6 +513,16 @@ button,input,select,textarea{font:inherit;color:inherit}
 
       <div id="rec-review-panel" class="view-stack" hidden>
         <audio controls id="review-audio" style="width:100%" aria-label="Recorded audio preview"></audio>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div>
+            <label for="review-title-input" style="font-size:13px;color:var(--muted);display:block;margin-bottom:4px">Title</label>
+            <input type="text" id="review-title-input" class="meta-input" placeholder="e.g. Maa's tadka">
+          </div>
+          <div>
+            <label for="review-speaker-input" style="font-size:13px;color:var(--muted);display:block;margin-bottom:4px">Speaker</label>
+            <input type="text" id="review-speaker-input" class="meta-input" placeholder="e.g. Maa">
+          </div>
+        </div>
         <label class="consent-line">
           <input type="checkbox" id="sarvam-consent">
           <span>I have permission to send this clip to Sarvam for transcription.</span>
@@ -492,6 +540,14 @@ button,input,select,textarea{font:inherit;color:inherit}
     </div>
     </div>
   </main>
+</div>
+
+<!-- Persistent mobile bottom-center Record button (hidden while recording) -->
+<div class="mobile-rec-bar">
+  <button type="button" class="record-btn" id="mobile-record-btn">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+    <span>New recording</span>
+  </button>
 </div>
 
 <script>
@@ -594,7 +650,15 @@ $('theme-btn').onclick=()=>{
 renderThemeIcon()
 
 // ---- Server check (no paid call on load) ----
-fetch('/mode').then(r=>r.json()).then(j=>{apiConfigured=!!j.configured}).catch(()=>{apiConfigured=false})
+function refreshMode(){
+  return fetch('/mode').then(r=>r.json()).then(j=>{
+    apiConfigured=!!j.configured
+    const n=j.session_api_calls||0
+    if($('api-counter'))$('api-counter').textContent=n+' API '+(n===1?'call':'calls')
+  }).catch(()=>{apiConfigured=false})
+}
+refreshMode()
+let sbFilter=''
 async function refreshPersonal(){
   try{
     const r=await fetch('/v1/memories?samples=0')
@@ -827,11 +891,13 @@ function renderDetail(){
 
   const a=$('detail-audio')
   if(currentMem.audioSrc){
+    if($('gain-row'))$('gain-row').hidden=false
     if(a.getAttribute('src')!==currentMem.audioSrc){
       a.src=currentMem.audioSrc
       decodeRealAudio(currentMem.audioSrc)
     }
   }else{
+    if($('gain-row'))$('gain-row').hidden=true
     a.pause();a.removeAttribute('src');realPeaks=null
   }
 
@@ -851,9 +917,32 @@ $('tab-recipe').onclick=()=>{
   renderDetail()
 }
 
+// Playback volume boost via Web Audio GainNode (preserves original bytes)
+let gainCtx=null,gainNode=null,gainVal=1
+function ensureGain(){
+  if(gainCtx)return
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext
+    gainCtx=new AC()
+    const src=gainCtx.createMediaElementSource($('detail-audio'))
+    gainNode=gainCtx.createGain()
+    gainNode.gain.value=gainVal
+    src.connect(gainNode);gainNode.connect(gainCtx.destination)
+  }catch{}
+}
+for(const gb of document.querySelectorAll('.gain-btn')){
+  gb.onclick=()=>{
+    gainVal=parseFloat(gb.dataset.gain)||1
+    for(const o of document.querySelectorAll('.gain-btn'))o.setAttribute('aria-pressed',o===gb?'true':'false')
+    if(gainNode)gainNode.gain.value=gainVal
+  }
+}
+
 $('play-btn').onclick=()=>{
   const a=$('detail-audio')
   if(!a.getAttribute('src')){announce('Sample audio preview — record a real clip to hear playback.');return}
+  ensureGain()
+  if(gainCtx&&gainCtx.state==='suspended')gainCtx.resume().catch(()=>{})
   if(a.paused)a.play().catch(()=>{})
   else a.pause()
 }
@@ -864,9 +953,11 @@ $('detail-audio').onloadedmetadata=()=>renderWaveform()
 
 // ---- Sidebar + List population ----
 function populateListInto(pWrap,pList,eList){
+  const q=sbFilter.trim().toLowerCase()
+  const filteredPersonal=q?personalMems.filter(m=>(m.title+' '+(m.speaker_label||'')+' '+(m.transcript_preview||'')).toLowerCase().includes(q)):personalMems
   pList.replaceChildren()
-  pWrap.hidden=(personalMems.length===0)
-  personalMems.forEach(m=>{
+  pWrap.hidden=(filteredPersonal.length===0)
+  filteredPersonal.forEach(m=>{
     const b=document.createElement('button');b.type='button';b.className='lib-row'
     if(currentMem&&currentMem.id===m.id)b.style.background='var(--selected)'
     const info=document.createElement('div');info.className='lib-row-info'
@@ -880,7 +971,7 @@ function populateListInto(pWrap,pList,eList){
   })
 
   eList.replaceChildren()
-  ;[ALOO_FIXTURE,TRAIN_FIXTURE].forEach(ex=>{
+  ;[ALOO_FIXTURE,TRAIN_FIXTURE].filter(ex=>!q||(ex.title+' '+ex.speaker).toLowerCase().includes(q)).forEach(ex=>{
     const b=document.createElement('button');b.type='button';b.className='lib-row'
     if(currentMem&&currentMem.id===ex.id)b.style.background='var(--selected)'
     const info=document.createElement('div');info.className='lib-row-info'
@@ -931,7 +1022,7 @@ async function openPersonalMemory(id){
     rows:mapped,followup:null,
   }
   activeRow=0;activeTab='transcript'
-  renderDetail();showView('detail')
+  renderDetail();showView('detail');renderSidebar()
 }
 
 function formatSec(sec){
@@ -957,12 +1048,18 @@ function openRecorder(mode){
   $('review-transcribe-btn').textContent='Transcribe with Saaras'
   clipTranscribed=false
   $('review-text-wrap').hidden=true;$('text').value=''
+  const nowShort=new Date().toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+  if($('review-title-input'))$('review-title-input').value=mode==='answer'?'Mustard oil answer · '+nowShort:'Voice note · '+nowShort
+  if($('review-speaker-input'))$('review-speaker-input').value=mode==='answer'?'Maa':''
+  document.body.setAttribute('data-recording','true')
   showView('record')
 }
-$('header-record-btn').onclick=()=>openRecorder('new')
-$('sidebar-record-btn').onclick=()=>openRecorder('new')
+if($('sidebar-record-btn'))$('sidebar-record-btn').onclick=()=>openRecorder('new')
+if($('mobile-record-btn'))$('mobile-record-btn').onclick=()=>openRecorder('new')
+if($('sb-search'))$('sb-search').oninput=e=>{sbFilter=e.target.value;renderSidebar()}
 function closeRecorder(){
   stopMic()
+  document.body.removeAttribute('data-recording')
   currentMem=recReturnMem;renderDetail();showView('detail')
 }
 $('record-close-btn').onclick=closeRecorder
@@ -1084,11 +1181,13 @@ $('review-transcribe-btn').onclick=async()=>{
       $('review-transcribe-btn').textContent='Transcribe with Saaras'
       announce(j.error||'Transcription failed. Keep the original.');return
     }
+    const wasCached=r.headers.get('X-BolPotli-Cache')==='HIT'
     clipTranscribed=true
     pendingTranscript=j.transcript||'';pendingLang=j.language||'';pendingWords=j.rows||[]
     $('text').value=pendingTranscript;$('review-text-wrap').hidden=false
-    $('review-transcribe-btn').textContent='Transcribed (1 call used)'
-    announce('Transcript ready.')
+    $('review-transcribe-btn').textContent=wasCached?'Loaded from cache (0 calls)':'Transcribed (1 call used)'
+    refreshMode()
+    announce(wasCached?'Transcript loaded from cache.':'Transcript ready.')
   }catch{
     $('review-transcribe-btn').textContent='Transcribe with Saaras'
     announce('Network error. Save locally.')
@@ -1100,19 +1199,22 @@ $('review-transcribe-btn').onclick=async()=>{
 $('review-save-btn').onclick=async()=>{
   if(!pendingBlob)return
   const nowStr=new Date().toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
-  const title=recMode==='answer'?'Mustard oil answer · '+nowStr:'Voice note · '+nowStr
+  const title=($('review-title-input')?.value||'').trim()||(recMode==='answer'?'Mustard oil answer · '+nowStr:'Voice note · '+nowStr)
+  const speaker=($('review-speaker-input')?.value||'').trim()||(recMode==='answer'?'Maa':'Unnamed speaker')
   const tr=($('text').value||pendingTranscript||'').trim()
   const mr=await fetch('/v1/memories',{
     method:'POST',headers:HDR_JSON,
-    body:JSON.stringify({title,speaker_label:recMode==='answer'?'Maa':'Unnamed speaker',kind:'plain',language:pendingLang||'hi-IN',transcript_text:tr,words:pendingWords})
+    body:JSON.stringify({title,speaker_label:speaker,kind:'plain',language:pendingLang||'hi-IN',transcript_text:tr,words:pendingWords})
   })
   const mem=await mr.json()
   const mime=(pendingBlob.type||'audio/webm').split(';')[0]
   await fetch('/v1/memories/'+mem.id+'/audio',{method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1'},body:pendingBlob})
+  document.body.removeAttribute('data-recording')
   if(recMode==='answer'){
     fuState='answered';fuAnswerText=tr||'Voice clarification saved separately. Original recording preserved.';fuAnswerMemId=mem.id
     currentMem=recReturnMem;renderDetail();showView('detail');announce('Clarification attached.')
   }else{
+    await refreshPersonal()
     await openPersonalMemory(mem.id)
     announce('Saved on this device.')
   }

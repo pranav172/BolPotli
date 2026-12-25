@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from getpass import getpass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from collections import OrderedDict
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,6 +27,10 @@ KEY = ""
 MAX = MAX_AUDIO_BYTES
 TYPES = ALLOWED_MIME
 BUSY = threading.Lock()
+TRANSCRIBE_CACHE: OrderedDict[str, dict] = OrderedDict()
+CACHE_MAX = 256
+CACHE_LOCK = threading.Lock()
+SESSION_API_CALLS = 0
 
 _SERVICE: BolPotliService | None = None
 _SERVICE_LOCK = threading.Lock()
@@ -89,7 +95,7 @@ class App(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
 
-    def send(self, status: int, data, content_type: str | None = None) -> None:
+    def send(self, status: int, data, content_type: str | None = None, extra_headers: dict[str, str] | None = None) -> None:
         if isinstance(data, (bytes, bytearray)):
             body = bytes(data)
             ct = content_type or "text/html; charset=utf-8"
@@ -98,6 +104,8 @@ class App(BaseHTTPRequestHandler):
             ct = content_type or "application/json; charset=utf-8"
         self.send_response(status)
         self._base_headers(ct, len(body))
+        for k, v in (extra_headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
@@ -181,7 +189,15 @@ class App(BaseHTTPRequestHandler):
         if path == "/":
             return self.send(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
         if path == "/mode":
-            return self.send(200, {"configured": bool(KEY), "version": "0.5.0"})
+            with CACHE_LOCK:
+                calls = SESSION_API_CALLS
+                cached_count = len(TRANSCRIBE_CACHE)
+            return self.send(200, {
+                "configured": bool(KEY),
+                "version": "0.6.1",
+                "session_api_calls": calls,
+                "cached_fingerprints": cached_count,
+            })
 
         svc = get_service()
         try:
@@ -241,7 +257,20 @@ class App(BaseHTTPRequestHandler):
                 data = self.rfile.read(n)
                 if len(data) != n:
                     return self.send(400, {"error": "Upload interrupted."})
+                digest = hashlib.sha256(data).hexdigest()
+                with CACHE_LOCK:
+                    if digest in TRANSCRIBE_CACHE:
+                        TRANSCRIBE_CACHE.move_to_end(digest)
+                        return self.send(200, dict(TRANSCRIBE_CACHE[digest]), extra_headers={"X-BolPotli-Cache": "HIT"})
                 result = transcribe(data, kind)
+                with CACHE_LOCK:
+                    global SESSION_API_CALLS
+                    SESSION_API_CALLS += 1
+                    TRANSCRIBE_CACHE[digest] = dict(result)
+                    TRANSCRIBE_CACHE.move_to_end(digest)
+                    while len(TRANSCRIBE_CACHE) > CACHE_MAX:
+                        TRANSCRIBE_CACHE.popitem(last=False)
+                cache_header = {"X-BolPotli-Cache": "MISS"}
             except urllib.error.HTTPError as e:
                 message = {
                     400: "Check clip format and duration.",
@@ -256,7 +285,7 @@ class App(BaseHTTPRequestHandler):
                 return self.send(502, {"error": "Transcription unavailable. Keep your original and try later."})
             finally:
                 BUSY.release()
-            return self.send(200, result)
+            return self.send(200, result, extra_headers=cache_header)
 
         svc = get_service()
         try:
