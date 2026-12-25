@@ -669,16 +669,18 @@ async function decodeRealAudio(src){
     const audioBuf=await ctx.decodeAudioData(buf)
     const raw=audioBuf.getChannelData(0)
     const step=Math.max(1,Math.floor(raw.length/68))
-    const peaks=[]
+    const rawPeaks=[]
+    let globalMax=0.001
     for(let i=0;i<68;i++){
       let max=0
       for(let j=0;j<step;j++){
         const v=Math.abs(raw[i*step+j]||0)
         if(v>max)max=v
       }
-      peaks.push(Math.max(4,Math.round(max*48)))
+      if(max>globalMax)globalMax=max
+      rawPeaks.push(max)
     }
-    realPeaks=peaks
+    realPeaks=rawPeaks.map(v=>Math.max(5,Math.round((v/globalMax)*46)))
     ctx.close().catch(()=>{})
     renderWaveform()
   }catch{realPeaks=null;renderWaveform()}
@@ -1000,25 +1002,39 @@ $('mic-action-btn').onclick=async()=>{
       takeClip(b);announce('Recording stopped.')
     }
     mediaRec.start(1000);recActive=true;recRequesting=false
-    // Real live microphone waveform via Web Audio API AnalyserNode
+    // Real live microphone waveform via Web Audio API AnalyserNode (resume() required in Chrome/Edge)
     liveBars=Array(68).fill(4)
     try{
-      liveAudioCtx=new (window.AudioContext||window.webkitAudioContext)()
+      const AC=window.AudioContext||window.webkitAudioContext
+      liveAudioCtx=new AC()
+      if(liveAudioCtx.state==='suspended')await liveAudioCtx.resume()
       const src=liveAudioCtx.createMediaStreamSource(recStream)
       liveAnalyser=liveAudioCtx.createAnalyser()
-      liveAnalyser.fftSize=256
+      liveAnalyser.fftSize=512
+      liveAnalyser.smoothingTimeConstant=0.35
       src.connect(liveAnalyser)
-      const samples=new Uint8Array(liveAnalyser.frequencyBinCount)
+      const samples=new Uint8Array(liveAnalyser.fftSize)
+      let frameCount=0
       const drawMic=()=>{
         if(!recActive||!liveAnalyser)return
         liveAnalyser.getByteTimeDomainData(samples)
-        let peak=0
+        let peak=0,sumSq=0
         for(let i=0;i<samples.length;i++){
-          const v=Math.abs(samples[i]-128)/128
-          if(v>peak)peak=v
+          const v=(samples[i]-128)/128
+          const av=Math.abs(v)
+          if(av>peak)peak=av
+          sumSq+=v*v
         }
-        liveBars.shift()
-        liveBars.push(Math.max(4,Math.min(48,Math.round(peak*110))))
+        const rms=Math.sqrt(sumSq/samples.length)
+        const level=Math.max(peak,rms*2.0)
+        const barH=Math.max(4,Math.min(48,Math.round(level*210)))
+        if(frameCount%2===0){
+          liveBars.shift()
+          liveBars.push(barH)
+        }else{
+          liveBars[67]=Math.max(liveBars[67],barH)
+        }
+        frameCount++
         renderLiveWave(true)
         liveWaveRaf=requestAnimationFrame(drawMic)
       }
