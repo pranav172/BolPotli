@@ -456,6 +456,7 @@ button,input,select,textarea{font:inherit;color:inherit}
       <div class="rec-panel" id="rec-capture-panel">
         <p class="rec-consent" id="rec-consent-msg">Ask before recording someone.</p>
         <p class="rec-clock" id="rec-clock">00:00</p>
+        <svg id="live-wave-svg" class="wave-svg" style="max-width:420px;height:52px" viewBox="0 0 270 52" preserveAspectRatio="none" aria-hidden="true"></svg>
         <button type="button" class="mic-disc" id="mic-action-btn" aria-label="Start recording">
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
         </button>
@@ -559,6 +560,8 @@ let realPeaks=null // decoded peaks when real audio attached
 let recMode='new' // 'new' | 'answer'
 let recReturnMem=ALOO_FIXTURE
 let recStream=null,mediaRec=null,recChunks=[],recTimer=null,recSec=0,recActive=false,recRequesting=false,recStoppedOnce=false
+let liveAudioCtx=null,liveAnalyser=null,liveWaveRaf=null,liveBars=Array(68).fill(4)
+let playWaveRaf=null
 let pendingBlob=null,pendingUrl=null,pendingTranscript='',pendingLang='',pendingWords=[]
 
 const extMap={'audio/wav':'wav','audio/x-wav':'wav','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/webm':'webm','audio/mpeg':'mp3','audio/ogg':'ogg','audio/aac':'aac'}
@@ -596,6 +599,22 @@ async function refreshPersonal(){
 }
 
 // ---- Waveform (68 bars in 270×52 viewBox; bar width 2.5, pitch 4, radius 1.25) ----
+function renderLiveWave(active=false){
+  const svg=$('live-wave-svg');if(!svg)return
+  svg.replaceChildren()
+  for(let i=0;i<68;i++){
+    const h=Math.max(4,Math.min(48,liveBars[i]||4))
+    const rect=document.createElementNS('http://www.w3.org/2000/svg','rect')
+    rect.setAttribute('x',String(i*4))
+    rect.setAttribute('y',String((52-h)/2))
+    rect.setAttribute('width','2.5')
+    rect.setAttribute('height',String(h))
+    rect.setAttribute('rx','1.25')
+    rect.setAttribute('fill',active?'var(--accent)':'var(--wave)')
+    svg.append(rect)
+  }
+}
+
 function renderWaveform(){
   const svg=$('wave-svg');svg.replaceChildren()
   const rows=currentMem.rows||[]
@@ -603,6 +622,9 @@ function renderWaveform(){
   const sBar=sel?sel.barStart:0
   const eBar=sel?sel.barEnd:-1
   const bars=realPeaks||DEMO_BARS
+  const a=$('detail-audio')
+  const isPlaying=Boolean(a&&a.getAttribute('src')&&!a.paused&&a.duration>0)
+  const playBar=isPlaying?Math.floor((a.currentTime/a.duration)*68):-1
 
   for(let i=0;i<68;i++){
     const h=bars[i]||6
@@ -612,11 +634,23 @@ function renderWaveform(){
     rect.setAttribute('width','2.5')
     rect.setAttribute('height',String(h))
     rect.setAttribute('rx','1.25')
-    rect.setAttribute('fill',(i>=sBar&&i<=eBar)?'var(--accent)':'var(--wave)')
+    const lit=isPlaying?(i<=playBar):(i>=sBar&&i<=eBar)
+    rect.setAttribute('fill',lit?'var(--accent)':'var(--wave)')
     svg.append(rect)
   }
-  $('wave-elapsed').textContent=sel?sel.time:'0:00'
-  $('wave-total').textContent=currentMem.totalLabel||'0:24'
+  $('wave-elapsed').textContent=isPlaying?formatSec(a.currentTime):(sel?sel.time:'0:00')
+  $('wave-total').textContent=(a&&a.duration&&Number.isFinite(a.duration))?formatSec(a.duration):(currentMem.totalLabel||'0:24')
+}
+
+function startPlayWaveLoop(){
+  cancelAnimationFrame(playWaveRaf)
+  const a=$('detail-audio')
+  const tick=()=>{
+    if(!a||a.paused||a.ended){renderWaveform();return}
+    renderWaveform()
+    playWaveRaf=requestAnimationFrame(tick)
+  }
+  playWaveRaf=requestAnimationFrame(tick)
 }
 
 $('wave-svg').onclick=e=>{
@@ -815,6 +849,10 @@ $('play-btn').onclick=()=>{
   if(a.paused)a.play().catch(()=>{})
   else a.pause()
 }
+$('detail-audio').onplay=()=>startPlayWaveLoop()
+$('detail-audio').onpause=()=>{cancelAnimationFrame(playWaveRaf);renderWaveform()}
+$('detail-audio').onended=()=>{cancelAnimationFrame(playWaveRaf);renderWaveform()}
+$('detail-audio').onloadedmetadata=()=>renderWaveform()
 
 // ---- Sidebar + List population ----
 function populateListInto(pWrap,pList,eList){
@@ -927,8 +965,12 @@ $('import-input').onchange=e=>{
 
 function stopMic(){
   clearInterval(recTimer)
+  cancelAnimationFrame(liveWaveRaf)
+  if(liveAudioCtx){liveAudioCtx.close().catch(()=>{});liveAudioCtx=null}
+  liveAnalyser=null
   if(recStream){recStream.getTracks().forEach(t=>t.stop());recStream=null}
   recActive=false
+  renderLiveWave(false)
 }
 function takeClip(b){
   pendingBlob=b
@@ -958,6 +1000,30 @@ $('mic-action-btn').onclick=async()=>{
       takeClip(b);announce('Recording stopped.')
     }
     mediaRec.start(1000);recActive=true;recRequesting=false
+    // Real live microphone waveform via Web Audio API AnalyserNode
+    liveBars=Array(68).fill(4)
+    try{
+      liveAudioCtx=new (window.AudioContext||window.webkitAudioContext)()
+      const src=liveAudioCtx.createMediaStreamSource(recStream)
+      liveAnalyser=liveAudioCtx.createAnalyser()
+      liveAnalyser.fftSize=256
+      src.connect(liveAnalyser)
+      const samples=new Uint8Array(liveAnalyser.frequencyBinCount)
+      const drawMic=()=>{
+        if(!recActive||!liveAnalyser)return
+        liveAnalyser.getByteTimeDomainData(samples)
+        let peak=0
+        for(let i=0;i<samples.length;i++){
+          const v=Math.abs(samples[i]-128)/128
+          if(v>peak)peak=v
+        }
+        liveBars.shift()
+        liveBars.push(Math.max(4,Math.min(48,Math.round(peak*110))))
+        renderLiveWave(true)
+        liveWaveRaf=requestAnimationFrame(drawMic)
+      }
+      drawMic()
+    }catch{renderLiveWave(true)}
     $('rec-state').textContent='Recording… press to stop'
     $('mic-action-btn').setAttribute('aria-label','Stop recording')
     announce('Recording started.')
@@ -1017,6 +1083,7 @@ $('review-save-btn').onclick=async()=>{
 
 // ---- Boot into the exact initial acceptance state ----
 renderDetail()
+renderLiveWave(false)
 renderSidebar()
 refreshPersonal().then(()=>renderSidebar())
 </script>
