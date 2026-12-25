@@ -42,3 +42,16 @@
   - Prominent **`Record a voice note`** primary button placed at the top of the desktop sidebar.
   - Enabled `autoGainControl`, `echoCancellation`, and `noiseSuppression` on `getUserMedia` + gentle power-curve waveform scaling for quieter microphones.
   - Clean `Ctrl+C` shutdown in `server.py`.
+
+## 2026-12-26 — v0.6.1 · API Credit Guard, Record Placement & Playback Boost
+
+- **Added:**
+  - Server-side **SHA-256 fingerprint LRU cache** (256 clips) on `POST /transcribe` returning `X-BolPotli-Cache: HIT` with zero repeat Sarvam calls.
+  - Live **session API call counter pill** in the header (`0 API calls`, synced from `/mode`).
+  - **Primary Record placement:** Full-width terracotta **`New recording`** button above the desktop library list and persistent bottom-center button on mobile/tablet (hidden while recording).
+  - **Playback volume boost** (`Original` / `+6 dB` / `+12 dB`) via Web Audio `GainNode` — preserves original audio bytes untouched.
+  - **Sidebar search** (`Search recordings or phrases`) and **editable Title & Speaker inputs** in the review panel before saving.
+  - Moderated reading heading scale (`clamp(2rem, 4.5vw, 3.1rem)`) and active sidebar highlight sync.
+- **Automated checks:**
+  - `python -m unittest test_day1.py tests/test_domain.py tests/test_http.py -v`: **20/20 passed** (2.64s).
+  - `python evals/run_eval.py`: **30/30 passed**.
