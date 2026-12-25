@@ -50,24 +50,26 @@ html,body{
 [hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
 
-/* Outer single-column frame — max 620px */
+/* Full-screen calm workspace — uses full viewport width */
 .app-frame{
-  max-width:620px;
-  margin:16px auto;
-  border:1px solid var(--divider);
-  border-radius:18px;
-  padding:16px;
+  width:100%;
+  min-height:100vh;
+  margin:0;
+  border:none;
+  border-radius:0;
+  padding:20px 40px 48px;
   background:var(--paper);
   display:flex;
   flex-direction:column;
-  gap:16px;
+  gap:24px;
 }
 
 /* Header */
 .app-header{
+  width:100%;
   display:flex;
   align-items:center;
-  gap:8px;
+  gap:10px;
   padding-bottom:16px;
   border-bottom:1px solid var(--divider);
 }
@@ -122,13 +124,41 @@ button,input,select,textarea{font:inherit;color:inherit}
 }
 .record-btn:hover{opacity:0.92}
 
-/* Main stack */
-.view-stack{display:flex;flex-direction:column;gap:16px}
+/* Main stack — wide split on desktop, single column on tablet/phone */
+.main-shell{
+  width:100%;
+  flex:1;
+  display:grid;
+  grid-template-columns:320px 1px minmax(0,1fr);
+  gap:0 40px;
+  align-items:start;
+}
+.shell-divider{
+  background:var(--divider);
+  align-self:stretch;
+  min-height:calc(100vh - 140px);
+}
+.desktop-sidebar{
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+  min-width:0;
+}
+.desktop-sidebar h2{
+  font-size:18px;
+  font-weight:600;
+  margin:0;
+}
+.view-stack{display:flex;flex-direction:column;gap:20px;min-width:0}
 
-/* Back link */
+/* Full-width waveform breathing room on large screens */
+.wave-svg{width:100%;height:64px;display:block;cursor:pointer}
+
+/* Back link (only needed on mobile/tablet where sidebar collapses) */
 .back-btn{
+  display:none;
   align-self:flex-start;
-  display:inline-flex;align-items:center;gap:4px;
+  align-items:center;gap:4px;
   background:transparent;border:none;padding:4px 0;
   color:var(--muted);font-size:14px;cursor:pointer;
 }
@@ -293,9 +323,16 @@ button,input,select,textarea{font:inherit;color:inherit}
 .consent-line{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);text-align:left;cursor:pointer}
 .consent-line input{width:18px;height:18px;accent-color:var(--accent)}
 
-/* Mobile frame removal at <=650px */
+/* Tablet & phone: collapse sidebar cleanly to single full-width column */
+@media(max-width:959px){
+  .app-frame{padding:16px 24px 36px;gap:16px}
+  .main-shell{display:block}
+  .desktop-sidebar,.shell-divider{display:none}
+  .back-btn{display:inline-flex}
+  .wave-svg{height:52px}
+}
 @media(max-width:650px){
-  .app-frame{margin:0;border:none;border-radius:0;min-height:100vh}
+  .app-frame{padding:16px 16px 32px}
 }
 /* Narrow header adjustments at <=370px */
 @media(max-width:370px){
@@ -331,10 +368,26 @@ button,input,select,textarea{font:inherit;color:inherit}
     </button>
   </header>
 
-  <main id="main-content" tabindex="-1">
+  <main id="main-content" class="main-shell" tabindex="-1">
     <!-- Mounted live status region (Day 1 contract) -->
     <div id="status" role="status" aria-live="polite" aria-atomic="true" class="sr-only">BolPotli ready.</div>
 
+    <!-- DESKTOP LEFT SIDEBAR: Always visible >= 960px -->
+    <aside class="desktop-sidebar" aria-label="All recordings">
+      <div id="sb-personal-wrap" hidden>
+        <div class="lib-section-label">Your recordings</div>
+        <div id="sb-personal-list" class="lib-list"></div>
+      </div>
+      <div>
+        <div class="lib-section-label">Examples</div>
+        <div id="sb-examples-list" class="lib-list"></div>
+      </div>
+    </aside>
+
+    <div class="shell-divider" aria-hidden="true"></div>
+
+    <!-- RIGHT WORKSPACE: Detail / List / Record -->
+    <div style="min-width:0;width:100%">
     <!-- VIEW 1: DETAIL (Initial state: Aloo chokha, Recipe tab, Row 2 active at 0:08) -->
     <div id="view-detail" class="view-stack">
       <button type="button" class="back-btn" id="back-to-list-btn">
@@ -431,6 +484,7 @@ button,input,select,textarea{font:inherit;color:inherit}
           <textarea id="text" class="rec-textarea" dir="auto" placeholder="Your words go here."></textarea>
         </div>
       </div>
+    </div>
     </div>
   </main>
 </div>
@@ -762,14 +816,13 @@ $('play-btn').onclick=()=>{
   else a.pause()
 }
 
-// ---- List view (All recordings) ----
-async function openList(){
-  await refreshPersonal()
-  const pWrap=$('personal-wrap'),pList=$('personal-list')
+// ---- Sidebar + List population ----
+function populateListInto(pWrap,pList,eList){
   pList.replaceChildren()
   pWrap.hidden=(personalMems.length===0)
   personalMems.forEach(m=>{
     const b=document.createElement('button');b.type='button';b.className='lib-row'
+    if(currentMem&&currentMem.id===m.id)b.style.background='var(--selected)'
     const info=document.createElement('div');info.className='lib-row-info'
     const t=document.createElement('span');t.className='lib-row-title';t.textContent=m.title
     const meta=document.createElement('span');meta.className='lib-row-meta';meta.textContent=[m.speaker_label,m.approx_date||'Saved locally'].filter(Boolean).join(' · ')
@@ -780,9 +833,10 @@ async function openList(){
     pList.append(b)
   })
 
-  const eList=$('examples-list');eList.replaceChildren()
+  eList.replaceChildren()
   ;[ALOO_FIXTURE,TRAIN_FIXTURE].forEach(ex=>{
     const b=document.createElement('button');b.type='button';b.className='lib-row'
+    if(currentMem&&currentMem.id===ex.id)b.style.background='var(--selected)'
     const info=document.createElement('div');info.className='lib-row-info'
     const t=document.createElement('span');t.className='lib-row-title';t.textContent=ex.title
     const meta=document.createElement('span');meta.className='lib-row-meta';meta.textContent=ex.speaker+' · '+ex.langLabel+' · '+ex.date
@@ -793,10 +847,20 @@ async function openList(){
       currentMem=ex
       if(ex.id==='sample_aloo_chokha'){activeRow=savedAlooRow;activeTab=savedAlooTab}
       else{activeRow=0;activeTab='transcript'}
-      renderDetail();showView('detail')
+      renderDetail();showView('detail');renderSidebar()
     }
     eList.append(b)
   })
+}
+
+function renderSidebar(){
+  populateListInto($('sb-personal-wrap'),$('sb-personal-list'),$('sb-examples-list'))
+}
+
+async function openList(){
+  await refreshPersonal()
+  populateListInto($('personal-wrap'),$('personal-list'),$('examples-list'))
+  renderSidebar()
   showView('list')
 }
 
@@ -953,6 +1017,8 @@ $('review-save-btn').onclick=async()=>{
 
 // ---- Boot into the exact initial acceptance state ----
 renderDetail()
+renderSidebar()
+refreshPersonal().then(()=>renderSidebar())
 </script>
 </body>
 </html>
