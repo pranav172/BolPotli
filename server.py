@@ -1,103 +1,416 @@
-"""BolPotli day 1. Local-only microphone → Saaras → linked phrases."""
+"""BolPotli local server — Day 1 Saaras STT + full v1 archive, recipes, search & sharing."""
+from __future__ import annotations
+
 from getpass import getpass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import json, math, os, secrets, threading, urllib.error, urllib.request
+import json
+import os
 from pathlib import Path
+import re
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 
-HOST='127.0.0.1:8765'
-KEY=''
-ROOT=Path(__file__).resolve().parent
-MAX=6*1024*1024
-TYPES={'audio/webm':'webm','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/mpeg':'mp3',
-       'audio/wav':'wav','audio/x-wav':'wav','audio/ogg':'ogg','audio/aac':'aac'}
-BUSY=threading.Lock()
+from bolpotli.config import ALLOWED_MIME, DEFAULT_PORT, HOST_ADDR, MAX_AUDIO_BYTES, ROOT, get_data_dir
+from bolpotli.db import Database
+from bolpotli.evidence import legacy_phrases_from_raw, time_ok  # noqa: F401
+from bolpotli.sarvam import SarvamClient, build_multipart_stt
+from bolpotli.service import BolPotliService, ServiceError
+from bolpotli.storage import LocalBlobStore
 
-def time_ok(n):
-    return type(n) in (float,int) and math.isfinite(n) and 0<=n<=30.5
+# ---- Day 1 backwards-compatible globals & helpers ----
+HOST = f"{HOST_ADDR}:{DEFAULT_PORT}"
+KEY = ""
+MAX = MAX_AUDIO_BYTES
+TYPES = ALLOWED_MIME
+BUSY = threading.Lock()
+
+_SERVICE: BolPotliService | None = None
+_SERVICE_LOCK = threading.Lock()
+
+
+def get_service() -> BolPotliService:
+    global _SERVICE
+    with _SERVICE_LOCK:
+        if _SERVICE is None:
+            data_dir = get_data_dir()
+            db = Database(data_dir / "bolpotli.db")
+            blobs = LocalBlobStore(data_dir / "blobs")
+            _SERVICE = BolPotliService(db, blobs, SarvamClient(KEY))
+        else:
+            _SERVICE.sarvam.api_key = KEY
+        return _SERVICE
+
+
+def reset_service_for_tests(service: BolPotliService | None) -> None:
+    global _SERVICE
+    with _SERVICE_LOCK:
+        _SERVICE = service
+
 
 def phrases(words):
-    # A seek is approximate. Never manufacture offsets for untimed words.
-    rows=[]
-    current=None
-    previous=0
-    for word in words or []:
-        if not isinstance(word,dict): continue
-        start,end=word.get('start'),word.get('end')
-        t=word.get('text')
-        if not isinstance(t,str) or not t.strip(): continue
-        if not time_ok(start) or not time_ok(end) or end<=start or start<previous:
-            current=None
-            continue
-        if (current is None or start-current['end']>.64 or end-current['start']>5.5):
-            current=dict(start=start,end=end,text=t)
-            rows.append(current)
-        else:
-            current.update(end=end,text=current['text']+' '+t)
-        previous=start
-        if t.endswith(('।','.','?','!')): current=None
-    return rows
+    return legacy_phrases_from_raw(words)
 
-def multipart(content,kind):
-    boundary=secrets.token_hex(24)
-    parts=[]
-    for k,v in [('model','saaras:v4'),('mode','transcribe'),('timestamp_granularity','word')]:
-        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
-    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="clip.{TYPES[kind]}"\r\nContent-Type: {kind}\r\n\r\n'.encode())
-    parts.extend([content,f'\r\n--{boundary}--\r\n'.encode()])
-    return b''.join(parts),'multipart/form-data; boundary='+boundary
 
-def transcribe(data,kind):
-    body,ct=multipart(data,kind)
-    req=urllib.request.Request('https://api.sarvam.ai/speech-to-text',data=body,
-        headers={'Content-Type':ct,'api-subscription-key':KEY})
-    with urllib.request.urlopen(req,timeout=35) as r:
-        j=json.load(r)
-    return dict(transcript=j.get('transcript') or '',language=j.get('language_code'),
-                rows=phrases(j.get('words')))
+def multipart(content, kind):
+    return build_multipart_stt(content, kind)
+
+
+def transcribe(data, kind):
+    body, ct = multipart(data, kind)
+    req = urllib.request.Request(
+        "https://api.sarvam.ai/speech-to-text",
+        data=body,
+        headers={"Content-Type": ct, "api-subscription-key": KEY},
+    )
+    with urllib.request.urlopen(req, timeout=35) as r:
+        j = json.load(r)
+    return dict(
+        transcript=j.get("transcript") or "",
+        language=j.get("language_code"),
+        rows=phrases(j.get("words")),
+    )
+
+
+def _match(pattern: str, path: str):
+    return re.fullmatch(pattern, path)
+
 
 class App(BaseHTTPRequestHandler):
-    def log_message(self,*_): pass
-    def send(self,status,data):
-        raw=isinstance(data,bytes)
-        body=data if raw else json.dumps(data).encode()
+    def log_message(self, *_):
+        pass
+
+    def _base_headers(self, content_type: str, length: int) -> None:
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+
+    def send(self, status: int, data, content_type: str | None = None) -> None:
+        if isinstance(data, (bytes, bytearray)):
+            body = bytes(data)
+            ct = content_type or "text/html; charset=utf-8"
+        else:
+            body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            ct = content_type or "application/json; charset=utf-8"
         self.send_response(status)
-        self.send_header('Content-Type','text/html; charset=utf-8' if raw else 'application/json')
-        self.send_header('Content-Length',str(len(body)))
-        self.send_header('Cache-Control','no-store')
-        self.send_header('X-Frame-Options','DENY')
-        self.send_header('Referrer-Policy','no-referrer')
+        self._base_headers(ct, len(body))
         self.end_headers()
         self.wfile.write(body)
-    def do_GET(self):
-        if self.headers.get('Host')!=HOST: return self.send(403,{})
-        if self.path=='/': return self.send(200,(ROOT/'index.html').read_bytes())
-        if self.path=='/mode': return self.send(200,{'configured':bool(KEY)})
-        self.send(404,{})
-    def do_POST(self):
-        if (self.path!='/transcribe' or self.headers.get('Host')!=HOST or
-            self.headers.get('Origin')!='http://'+HOST or self.headers.get('X-BolPotli')!='1'):
-            return self.send(403,{'error':'Open the local page again.'})
-        if not KEY: return self.send(503,{'error':'Restart the local server with a key.'})
-        try: n=int(self.headers.get('Content-Length','0'))
-        except ValueError: n=0
-        kind=self.headers.get_content_type()
-        if kind not in TYPES or not 0<n<=MAX: return self.send(400,{'error':'Use a short audio file under 6 MiB.'})
-        if not BUSY.acquire(False): return self.send(429,{'error':'One clip is processing. Please wait.'})
-        try:
-            data=self.rfile.read(n)
-            if len(data)!=n: return self.send(400,{'error':'Upload interrupted.'})
-            result=transcribe(data,kind)
-        except urllib.error.HTTPError as e:
-            message={400:'Check clip format and duration.',401:'Check the server key.',403:'Check account access.',
-                402:'Check remaining credits.',422:'Check clip format and duration.',429:'Rate limited. Wait before retrying.'}.get(e.code,'Service unavailable.')
-            return self.send(502,{'error':f'Sarvam HTTP {e.code}. '+message})
-        except Exception:
-            return self.send(502,{'error':'Transcription unavailable. Keep your original and try later.'})
-        finally: BUSY.release()
-        self.send(200,result)
 
-if __name__=='__main__':
-    KEY=os.environ.get('SARVAM_API_KEY','').strip() or getpass('Sarvam key (hidden, Enter for offline mode): ').strip()
-    with ThreadingHTTPServer(('127.0.0.1',8765),App) as srv:
-        print('Open http://'+HOST+'   |   '+('Key configured' if KEY else 'Offline')+'   |   Ctrl+C to stop')
+    def _check_host(self) -> bool:
+        return self.headers.get("Host") == HOST
+
+    def _check_csrf(self) -> bool:
+        return (
+            self._check_host()
+            and self.headers.get("Origin") == "http://" + HOST
+            and self.headers.get("X-BolPotli") == "1"
+        )
+
+    def _read_json(self) -> dict:
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ServiceError(400, "bad_length", "Invalid content length.")
+        if n <= 0 or n > 2 * 1024 * 1024:
+            raise ServiceError(400, "bad_body", "Request body must be valid JSON under 2 MiB.")
+        raw = self.rfile.read(n)
+        try:
+            obj = json.loads(raw.decode("utf-8"))
+        except Exception as e:
+            raise ServiceError(400, "invalid_json", "Invalid JSON payload.") from e
+        if not isinstance(obj, dict):
+            raise ServiceError(400, "invalid_json", "JSON body must be an object.")
+        return obj
+
+    def _read_binary(self) -> tuple[bytes, str]:
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            n = 0
+        kind = self.headers.get_content_type()
+        if kind not in TYPES or not 0 < n <= MAX:
+            raise ServiceError(400, "bad_audio", "Use a short audio file under 6 MiB.")
+        data = self.rfile.read(n)
+        if len(data) != n:
+            raise ServiceError(400, "upload_interrupted", "Upload interrupted.")
+        return data, kind
+
+    def _send_error(self, err: ServiceError) -> None:
+        self.send(err.status, {"error": err.message, "code": err.code})
+
+    def _serve_audio_range(self, data: bytes, mime: str) -> None:
+        total = len(data)
+        rng = self.headers.get("Range")
+        if rng and rng.startswith("bytes="):
+            spec = rng[6:].split(",")[0].strip()
+            parts = spec.split("-")
+            try:
+                start = int(parts[0]) if parts[0] else 0
+                end = int(parts[1]) if (len(parts) > 1 and parts[1]) else total - 1
+            except ValueError:
+                return self.send(416, {"error": "Invalid Range header."})
+            start = max(0, min(start, total - 1))
+            end = max(start, min(end, total - 1))
+            chunk = data[start : end + 1]
+            self.send_response(206)
+            self._base_headers(mime, len(chunk))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+            self.end_headers()
+            self.wfile.write(chunk)
+            return
+        self.send_response(200)
+        self._base_headers(mime, total)
+        self.send_header("Accept-Ranges", "bytes")
+        self.end_headers()
+        self.wfile.write(data)
+
+    # ---------- GET ----------
+    def do_GET(self) -> None:
+        if not self._check_host():
+            return self.send(403, {})
+        parsed = urllib.parse.urlsplit(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+
+        if path == "/":
+            return self.send(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if path == "/mode":
+            return self.send(200, {"configured": bool(KEY), "version": "0.5.0"})
+
+        svc = get_service()
+        try:
+            if path == "/v1/memories":
+                kind = (qs.get("kind") or [None])[0]
+                inc_samples = (qs.get("samples") or ["1"])[0] != "0"
+                return self.send(200, {"memories": svc.list_memories(include_samples=inc_samples, kind=kind)})
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
+            if m:
+                return self.send(200, svc.get_memory(m.group(1)))
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/export", path)
+            if m:
+                return self.send(200, svc.export_memory(m.group(1)))
+
+            m = _match(r"/v1/assets/([a-zA-Z0-9_-]+)/play", path)
+            if m:
+                data, mime = svc.read_asset_bytes(m.group(1))
+                return self._serve_audio_range(data, mime)
+
+            m = _match(r"/v1/invites/([a-zA-Z0-9_-]+)", path)
+            if m:
+                return self.send(200, svc.resolve_invite(m.group(1)))
+
+            if path == "/v1/usage":
+                rows = svc.db.query_all(
+                    "SELECT operation, product, status, latency_ms, estimated_inr, created_at FROM usage_ledger ORDER BY created_at DESC LIMIT 50"
+                )
+                total = sum(float(r["estimated_inr"] or 0.0) for r in rows)
+                return self.send(200, {"events": rows, "estimated_total_inr": round(total, 4)})
+
+            self.send(404, {"error": "Not found."})
+        except ServiceError as e:
+            self._send_error(e)
+
+    # ---------- POST ----------
+    def do_POST(self) -> None:
+        if not self._check_csrf():
+            return self.send(403, {"error": "Open the local page again."})
+        path = urllib.parse.urlsplit(self.path).path
+
+        # Legacy Day 1 endpoint preserved verbatim
+        if path == "/transcribe":
+            if not KEY:
+                return self.send(503, {"error": "Restart the local server with a key."})
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                n = 0
+            kind = self.headers.get_content_type()
+            if kind not in TYPES or not 0 < n <= MAX:
+                return self.send(400, {"error": "Use a short audio file under 6 MiB."})
+            if not BUSY.acquire(False):
+                return self.send(429, {"error": "One clip is processing. Please wait."})
+            try:
+                data = self.rfile.read(n)
+                if len(data) != n:
+                    return self.send(400, {"error": "Upload interrupted."})
+                result = transcribe(data, kind)
+            except urllib.error.HTTPError as e:
+                message = {
+                    400: "Check clip format and duration.",
+                    401: "Check the server key.",
+                    403: "Check account access.",
+                    402: "Check remaining credits.",
+                    422: "Check clip format and duration.",
+                    429: "Rate limited. Wait before retrying.",
+                }.get(e.code, "Service unavailable.")
+                return self.send(502, {"error": f"Sarvam HTTP {e.code}. " + message})
+            except Exception:
+                return self.send(502, {"error": "Transcription unavailable. Keep your original and try later."})
+            finally:
+                BUSY.release()
+            return self.send(200, result)
+
+        svc = get_service()
+        try:
+            if path == "/v1/memories":
+                body = self._read_json()
+                mem = svc.create_memory(
+                    title=body.get("title", "Untitled memory"),
+                    speaker_label=body.get("speaker_label", "Unnamed speaker"),
+                    kind=body.get("kind", "plain"),
+                    language=body.get("language", ""),
+                    notes=body.get("notes", ""),
+                    transcript_text=body.get("transcript_text", ""),
+                    raw_words=body.get("words"),
+                    approx_date=body.get("approx_date"),
+                )
+                return self.send(201, mem)
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/audio", path)
+            if m:
+                data, mime = self._read_binary()
+                dur_hdr = self.headers.get("X-Duration-Ms")
+                dur = int(dur_hdr) if (dur_hdr and dur_hdr.isdigit()) else None
+                asset = svc.attach_audio(m.group(1), data, mime, duration_ms=dur)
+                return self.send(201, asset)
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/transcribe", path)
+            if m:
+                body = self._read_json()
+                mem = svc.transcribe_memory(
+                    m.group(1),
+                    consent_granted=bool(body.get("consent")),
+                    language_code=str(body.get("language_code") or ""),
+                )
+                return self.send(200, mem)
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/organise", path)
+            if m:
+                body = self._read_json()
+                mem = svc.organise_memory(
+                    m.group(1),
+                    kind=body.get("kind"),
+                    use_live_llm=bool(body.get("use_live_llm", False)),
+                )
+                return self.send(200, mem)
+
+            if path == "/v1/search":
+                body = self._read_json()
+                res = svc.search(
+                    str(body.get("query") or ""),
+                    speaker_filter=body.get("speaker_filter"),
+                    include_samples=bool(body.get("include_samples", True)),
+                )
+                return self.send(200, res)
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/followups", path)
+            if m:
+                body = self._read_json()
+                fu = svc.add_followup(
+                    m.group(1),
+                    str(body.get("question_text") or ""),
+                    field_name=str(body.get("field_name") or ""),
+                    language=str(body.get("language") or "en-IN"),
+                )
+                return self.send(201, fu)
+
+            m = _match(r"/v1/followups/([a-zA-Z0-9_-]+)/answer", path)
+            if m:
+                body = self._read_json()
+                fu = svc.answer_followup(
+                    m.group(1),
+                    str(body.get("answer_text") or ""),
+                    speaker_label=str(body.get("speaker_label") or "Follow-up speaker"),
+                )
+                return self.send(200, fu)
+
+            if path == "/v1/assistant/speak":
+                body = self._read_json()
+                res = svc.speak_followup(str(body.get("text") or ""), str(body.get("language") or "hi-IN"))
+                return self.send(200, res)
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/grants", path)
+            if m:
+                body = self._read_json()
+                grant = svc.create_grant(
+                    m.group(1),
+                    recipient_label=str(body.get("recipient_label") or "Family listener"),
+                    ttl_hours=int(body.get("ttl_hours") or 72),
+                )
+                return self.send(201, grant)
+
+            self.send(404, {"error": "Not found."})
+        except ServiceError as e:
+            self._send_error(e)
+
+    # ---------- PATCH ----------
+    def do_PATCH(self) -> None:
+        if not self._check_csrf():
+            return self.send(403, {"error": "Open the local page again."})
+        path = urllib.parse.urlsplit(self.path).path
+        svc = get_service()
+        try:
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
+            if m:
+                body = self._read_json()
+                mem = svc.update_memory_metadata(
+                    m.group(1),
+                    expected_revision=body.get("expected_revision"),
+                    title=body.get("title"),
+                    speaker_label=body.get("speaker_label"),
+                    kind=body.get("kind"),
+                    language=body.get("language"),
+                    notes=body.get("notes"),
+                )
+                return self.send(200, mem)
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/transcript", path)
+            if m:
+                body = self._read_json()
+                if "expected_revision" not in body:
+                    raise ServiceError(422, "missing_revision", "expected_revision is required.")
+                mem = svc.edit_transcript(
+                    m.group(1),
+                    str(body.get("text") or ""),
+                    expected_revision=int(body["expected_revision"]),
+                )
+                return self.send(200, mem)
+
+            self.send(404, {"error": "Not found."})
+        except ServiceError as e:
+            self._send_error(e)
+
+    # ---------- DELETE ----------
+    def do_DELETE(self) -> None:
+        if not self._check_csrf():
+            return self.send(403, {"error": "Open the local page again."})
+        path = urllib.parse.urlsplit(self.path).path
+        svc = get_service()
+        try:
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
+            if m:
+                return self.send(200, svc.delete_memory(m.group(1)))
+
+            m = _match(r"/v1/grants/([a-zA-Z0-9_-]+)", path)
+            if m:
+                return self.send(200, svc.revoke_grant(m.group(1)))
+
+            self.send(404, {"error": "Not found."})
+        except ServiceError as e:
+            self._send_error(e)
+
+
+if __name__ == "__main__":
+    KEY = os.environ.get("SARVAM_API_KEY", "").strip() or getpass("Sarvam key (hidden, Enter for offline mode): ").strip()
+    get_service()
+    with ThreadingHTTPServer((HOST_ADDR, DEFAULT_PORT), App) as srv:
+        print(f"Open http://{HOST}   |   " + ("Key configured" if KEY else "Offline") + "   |   Ctrl+C to stop")
         srv.serve_forever()

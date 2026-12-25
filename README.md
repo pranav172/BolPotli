@@ -10,231 +10,144 @@ An open-source, privacy-first multilingual voice archive for family recipes, mem
 
 ---
 
-## Status — Day 1 (25 Dec 2026)
+## Current Status (`v0.5.0`)
 
-| Layer | Status | Details |
+| Layer | Status | Verified Proof |
 |---|---|---|
-| Local Day 1 capture & replay | Working | Record up to 25s or upload up to 30s / 6 MiB, native playback, download original |
-| Sarvam Saaras v4 REST adapter | Wired & unit-tested | Server-side multipart POST to `/speech-to-text` with `timestamp_granularity=word` |
-| Timed phrase links | Wired & unit-tested | Groups valid word timings into clickable phrases that seek the original audio |
-| Offline unit test suite | Passing (8/8) | `python -m unittest -v` (mocked provider + HTTP guard checks) |
-| Live Saaras API verification | Pending local run | Requires user-supplied key at the hidden terminal prompt |
-| Cloud persistence, 105B recipes, search | Planned (Days 2–5) | See [Roadmap](#roadmap-5-day-hackathon) |
-
-> **Honesty note:** No synthetic voice cloning, no fabricated answers, no mock results disguised as live API calls. This repository documents what is actually running vs. what is planned.
+| Local capture & replay (≤25s mic / ≤30s upload) | Working | Day 1 `POST /transcribe`, native `<audio>`, download original |
+| Durable private archive & immutable originals | Working | SQLite (`data/bolpotli.db`) + SHA-256 verified blob store (`data/blobs/`) |
+| Transcript revisions & optimistic concurrency | Working | Raw revision preserved; stale `expected_revision` returns `409 Conflict` |
+| Word IDs & evidence-linked structuring | Working | `bolpotli/evidence.py` + **Sarvam 105B** adapter with safe offline fallback |
+| Grounded English ↔ Hindi search & abstention | Working | Bilingual alias search returning `supported`, `ambiguous`, or `absent` |
+| Separate follow-up Q&A | Working | Follow-up answers stored as separate memories; original untouched |
+| Cook mode | Working | Large step view, `0.75× / 1× / 1.25×` playback speed, original audio link |
+| Controlled read-only invitations & revocation | Working | SHA-256 hashed tokens, expiry, immediate revoke (`404` on stale token) |
+| Export & tombstoned delete | Working | Portable `bolpotli.export.v1` JSON + purged audio blobs & revoked grants |
+| Labelled demo samples | Working | Built-in fictional *Aloo chokha* recipe & *First train journey* story |
+| Automated tests | **20/20 passed** | `test_day1.py` + `tests/test_domain.py` + `tests/test_http.py` (3.11s) |
+| Evaluation harness | **30/30 passed** | `evals/run_eval.py` against `evals/cases.jsonl` |
+| Live Sarvam API verification | Pending local run | Requires user-supplied rotated key at the hidden terminal prompt |
+| Screen-reader & mobile device testing | Pending manual | NVDA / TalkBack / VoiceOver walkthrough not yet executed |
 
 ---
 
-## Quick Start (Day 1)
+## Quick Start
 
-Requires **Python 3.10+** (standard library only — no `pip install` or `npm install` needed).
+Requires **Python 3.10+** (standard library only — zero `pip install` or `npm install` needed).
 
 ```bash
 git clone https://github.com/pranav172/BolPotli.git
 cd BolPotli
-python -m unittest -v
+
+# Run all 20 unit & HTTP integration tests
+python -m unittest test_day1.py tests/test_domain.py tests/test_http.py -v
+
+# Run the 30-case evaluation harness
+python evals/run_eval.py
+
+# Start the local server (paste your Sarvam key at the hidden prompt, or press Enter for offline mode)
 python server.py
 ```
 
-> On Windows, use `python` (or `py -3` if the Python launcher is configured).
+Open **http://127.0.0.1:8765** in Chrome or Edge.
 
-1. Paste your Sarvam API key at the **hidden terminal prompt** (no characters appear while typing). Press **Enter** with no key to run in **offline mode** (recording, playback, and manual notes only). Alternatively, set `SARVAM_API_KEY` in your local shell environment — never commit it to Git.
-2. Open **http://127.0.0.1:8765** in a desktop browser (Chrome or Edge).
-3. Record a 10–15 second clip (or choose a short WAV, MP3, WebM, Ogg, AAC, or M4A file). Example Hindi test script:
-   > *"पहले तेल गरम करो। फिर जीरा डालो। जब जीरा चटकने लगे, तब आँच धीमी कर दो।"*
-4. Replay and download the original audio.
-5. Tick the consent checkbox and click **Transcribe with Saaras**.
-6. Click any timed phrase button to jump near that point in the original recording. Edit or download the text separately.
-
-### Security rules for local testing
-- `server.py` binds to loopback (`127.0.0.1:8765`) only — do **not** expose it publicly.
-- The API key stays strictly on the server; it is never sent to the browser or written to disk.
-- Reloading or closing the tab clears the temporary in-memory clip — download a copy to keep it.
-- Never commit `.wav`, `.mp3`, `.m4a`, `.webm`, personal transcripts, or `.env` files (`.gitignore` blocks them).
+- **Try without recording:** Click **Try saved sample · Aloo chokha** or **Try saved sample · Train journey**, or switch to **Search** and ask `"When does the chilli go in?"` vs. `"How much salt?"` (honest abstention).
+- **Try live transcription:** Record a 12–18s Hindi clip, replay/download the original, check the consent box, and click **Transcribe with Saaras**.
+- **Save privately:** Fill in a title, speaker name, and kind, then click **Save to private library**. Your audio is SHA-256 verified and stored locally in `data/` (gitignored).
 
 ---
 
-## What It Does Today (Day 1 Architecture)
+## Repository Structure
 
 ```text
-Browser (index.html)                          Local Python Server (server.py)
-┌──────────────────────────────────┐          ┌──────────────────────────────────┐
-│ • MediaRecorder (≤25s) / File    │          │ • Loopback only (127.0.0.1:8765) │
-│ • Native <audio> player          │─GET /───▶│ • Host / Origin / X-BolPotli     │
-│ • Explicit consent checkbox      │          │   CSRF guards                    │
-│ • POST /transcribe (≤6 MiB)      │─POST────▶│ • Validates MIME & size          │
-│ • Renders text safely (no XSS)   │          │ • Single-flight lock (429 busy)  │
-│ • Phrase seek (start - 0.18s)    │◀─JSON────│ • Multipart POST to Sarvam       │
-│ • Editable text + .txt export    │          │   Saaras v4 (timestamp=word)     │
-└──────────────────────────────────┘          └────────────────┬─────────────────┘
-                                                               │ api-subscription-key
-                                                               ▼
-                                              https://api.sarvam.ai/speech-to-text
+BolPotli/
+  server.py               # Local HTTP server (Day 1 /transcribe + full /v1/* API + HTTP 206 Range audio)
+  index.html              # Accessible multi-view SPA (Record, Library, Search, Detail, Cook mode)
+  bolpotli/
+    config.py             # Limits, allowed MIME types, data directory & env helpers
+    db.py                 # Thread-safe SQLite schema (memories, assets, revisions, grants, usage, audit)
+    storage.py            # Private local blob store (SHA-256 verified, path-traversal protected)
+    evidence.py           # Integer-ms word IDs, phrase spans, evidence validator, alias search, offline organiser
+    sarvam.py             # Sarvam adapters: Saaras v4 STT, 105B chat, Translate/Mayura, Bulbul TTS
+    sample.py             # Fictional clearly-labelled demo memories
+    service.py            # Domain facade enforcing consent, revisions, abstention, grants & tombstones
+  evals/
+    cases.jsonl           # 30 evaluation cases (dev + regression)
+    run_eval.py           # Offline evaluation scorer
+  tests/
+    test_domain.py        # Domain unit & security tests
+    test_http.py          # HTTP lifecycle, Range playback & CSRF tests
+  test_day1.py            # Preserved Day 1 tests
+  docs/
+    API.md                # Full local HTTP API reference
+    progress.md           # Public-safe build log
+  .github/workflows/
+    check.yml             # CI: unit tests, HTTP tests, 30-case eval, py_compile, JS syntax check
 ```
-
-### Key Day 1 files
-- [`server.py`](server.py) — Zero-dependency HTTP server, Sarvam Saaras v4 multipart client, strict word-timing validation (`phrases()`), and security headers (`Cache-Control: no-store`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`).
-- [`index.html`](index.html) — Single accessible page with keyboard skip link, `role="status"` live announcements, 20-second recording warning, consent gate, phrase seek buttons, editable transcript (`dir="auto"`), and offline export.
-- [`test_day1.py`](test_day1.py) — Offline unit tests for phrase grouping, untimed/malformed responses, multipart assembly, mocked provider calls, HTML accessibility invariants, and HTTP origin/key/MIME/429 guards.
-- [`.github/workflows/check.yml`](.github/workflows/check.yml) — CI pipeline running Python unit tests, syntax compilation, and inline JS validation via `node --check`.
-- [`docs/progress.md`](docs/progress.md) — Public-safe build log updated after each slice.
 
 ---
 
-## System Design (Target Architecture)
+## System Design
 
-### 1. Capture State Machine
-Recording, durable persistence, and AI enrichment have **separate states**. A failed transcription never marks the original recording as failed.
+### Capture & Persistence State Machine
+Recording, durable persistence, and AI enrichment are strictly decoupled. A failed transcription never loses or corrupts the original audio.
 
 ```mermaid
 flowchart TD
   A["Ready"] --> B["Request permission"]
-  B --> C["Recording"]
+  B --> C["Recording (≤25s)"]
   B --> D["Choose file or type"]
-  C --> E["Finalize local draft"]
+  C --> E["Local clip ready"]
   D --> E
-  E --> F["Listen and review"]
-  F --> G["Save original"]
-  G --> H["Verify durable storage"]
-  H --> I["Optional transcription"]
-  I --> J["Review derived content"]
-  I --> K["Keep original and retry"]
-  G --> L["Keep local draft"]
-  L --> G
+  E --> F["Save original (SHA-256)"]
+  F --> G["Verify stored blob"]
+  G --> H["Optional Saaras transcription (consent)"]
+  H --> I["Word IDs (ms) & phrase links"]
+  I --> J["Organise (105B / offline fallback)"]
+  H --> K["Keep original & retry"]
 ```
 
-### 2. Evidence-Linked Agent Flow
-Every structured step or search result points to **immutable word/phrase IDs** inside a specific transcript revision — never guessed timestamps or fabricated facts.
+### Evidence-Linked AI & Honest Abstention
+Every structured step or search match references immutable `word_id` bounds inside a specific `transcript_version` and `asset_id`. Fabricated, out-of-bounds, cross-asset, or stale IDs are rejected locally.
 
 ```mermaid
 flowchart TD
-  A["Permission and source"] --> B["Saaras transcript with word IDs"]
-  B --> C["Choose memory type"]
-  C --> D["Draft fields with evidence IDs"]
-  D --> E{"Source checks pass?"}
-  E -->|No| F["Show transcript for review"]
-  E -->|Yes| G["Build linked memory"]
-  G --> H{"Important gap?"}
-  H -->|Yes| I["Offer one question"]
-  I --> J["Attach optional new clip"]
-  H -->|No| K["Save draft"]
-  J --> K
+  A["Consent + Audio"] --> B["Saaras v4 word timings"]
+  B --> C["Stable integer word IDs"]
+  C --> D["Organise draft (105B or deterministic)"]
+  D --> E{"Valid asset, rev & word bounds?"}
+  E -->|No| F["Reject span & keep transcript"]
+  E -->|Yes| G["Linked step + spoken measure"]
+  G --> H{"Important fact missing (e.g. salt)?"}
+  H -->|Yes| I["Abstain + offer one follow-up"]
+  I --> J["Save answer as separate memory"]
+  H -->|No| K["Save draft for review"]
 ```
 
-### 3. Production Architecture & Upgrade Path
-The Day 1 starter stays runnable until the upgraded build passes the same acceptance tests.
+---
 
-```mermaid
-flowchart TD
-  A["Accessible web app (Next.js + TS)"] --> B["FastAPI + Access Policy"]
-  B --> C[("Postgres (revisions, jobs, grants)")]
-  B --> D["Private object storage (originals)"]
-  B --> E["Job outbox"]
-  E --> F["Worker (FOR UPDATE SKIP LOCKED)"]
-  F --> G["Sarvam adapters"]
-  F --> H["Evidence validator"]
-  H --> C
-  B --> I["Authorised range playback"]
-  I --> D
-```
+## Sarvam AI Products Integrated
 
-### 4. Core Data Model (Planned)
-| Store | Purpose | Key Invariant |
+| Product | Module | Purpose |
 |---|---|---|
-| `households`, `memberships` | Scoped identity | Membership alone never exposes private memories |
-| `memories` | Title, speaker label, kind, revision | Private by default; optimistic concurrency |
-| `assets` | Original audio & optional proxies | Immutable originals stored outside the DB |
-| `consent_events` | Record / process / share / demo | Distinct opt-ins with revocation timestamps |
-| `transcripts`, `words` | Raw & edited text, token IDs, ms | Nullable timings; raw revision always kept |
-| `derivatives`, `anchors` | Recipes, stories, evidence spans | Marked stale when source revision changes |
-| `questions`, `replies` | Optional follow-up clips | New answers stored as separate sources |
-| `grants`, `invitations` | Read-only sharing with expiry | Checked on read and media issuance; deny by default |
-| `jobs`, `outbox` | Async enrichment & cleanup | Unique idempotency key per revision/model |
-| `usage`, `audit` | Cost & operational telemetry | No raw transcripts, stories, or signed URLs |
-
-### 5. Planned HTTP Surface
-- `POST /v1/memories` — Create a draft memory with revision
-- `POST /v1/memories/{id}/uploads` & `POST /v1/uploads/{id}/finalize` — Scoped upload with integrity verification
-- `POST /v1/memories/{id}/transcriptions` — Opt-in async job (`202`)
-- `GET /v1/assets/{id}/play` — Authorised range-capable audio stream
-- `POST /v1/memories/{id}/organise` — Evidence-linked draft fields (recipe / skill / story / plain)
-- `POST /v1/search` — Permission-filtered, source-linked search with honest abstention
-- `POST /v1/memories/{id}/followups` — Save one optional question
-- `POST /v1/memories/{id}/grants` & `DELETE /v1/grants/{id}` — Controlled sharing & revocation
-- `POST /v1/memories/{id}/export` & `DELETE /v1/memories/{id}` — Portable export & tombstoned deletion
+| **Saaras v4** | `bolpotli/sarvam.py` (`transcribe_saaras`) | Speech-to-text with `timestamp_granularity=word` |
+| **Sarvam 105B** | `bolpotli/sarvam.py` (`organise_with_105b`) | Evidence-linked recipe/memory structuring with strict local span validation |
+| **Mayura / Translate** | `bolpotli/sarvam.py` (`translate_text`) | Short query/phrase translation helper |
+| **Bulbul v4 Flash** | `bolpotli/sarvam.py` (`speak_prompt_bulbul`) | Optional assistant voice for reading follow-up prompts (never replaces speaker) |
 
 ---
 
-## Sarvam AI Integration Plan
+## API Reference
 
-Only products with a verified, real code path and test are claimed at submission.
-
-| Product | Role in BolPotli | Target Day |
-|---|---|---|
-| **Saaras v4** | Speech-to-text with word-level timings (`timestamp_granularity=word`) | **Day 1 (wired)** |
-| **Sarvam 105B** | Evidence-linked recipe/memory structuring; preserves vague measures (*"थोड़ा"*, *"अंदाज़ से"*) & omits missing facts | Day 2 |
-| **Sarvam Prism** | Optional routing (recipe vs. skill vs. story vs. message / clarify vs. stop); user override always wins | Day 3 |
-| **Mayura / Sarvam Translate** | Cross-language search (e.g., English query → Hindi phrase) with protected names & units | Day 3 |
-| **Bulbul v4 Flash** | Reads an optional follow-up prompt in a clearly labelled assistant voice (never impersonates the speaker) | Day 3 |
-| **Document AI** | Optional printed recipe card OCR compared against the spoken version | Day 4 (if stable) |
-
-### Cost Control Notes
-Approximate per-memory budget (3 min audio, one pass, before taxes/retries — verify actual debits in dashboard):
-- Saaras: ~₹1.47 · 105B: ~₹0.06 · Prism: ~₹0.006 · Translate (600 chars): ~₹1.20 · Bulbul Flash (150 chars): ~₹0.30 → **~₹3.04 per memory**
-- A 25-second Day 1 STT test is roughly **₹0.20**. Replaying saved audio never invokes STT or TTS again.
+See [`docs/API.md`](docs/API.md) for the complete endpoint table (`/mode`, `/transcribe`, `/v1/memories`, `/v1/assets/{id}/play` with HTTP `206` Range support, `/v1/search`, `/v1/followups`, `/v1/grants`, `/v1/invites`, `/v1/export`, and `/v1/usage`).
 
 ---
 
-## Design System & Accessibility
+## Accessibility & Privacy
 
-BolPotli is designed like a **quiet family notebook** and targets **WCAG 2.2 AA** as a release condition:
-
-- **Palette (light / dark tested pairs):** Paper `#FAF5E9` / `#191822`, Surface `#FFFDF7` / `#242330`, Ink `#221F38` / `#FFF4DC`, Action `#302B57` / `#D7CCFF`, Record `#953919` / `#FFB899`, Focus `#00645E` / `#75EFE2`.
-- **Typography:** Editorial serif headings (`Source Serif 4` / `Georgia`), system sans UI, generous line height for Indic scripts (`Noto Sans Devanagari` fallback), `dir="auto"` and `lang` attributes on transcripts.
-- **Touch & zoom:** 48×48 CSS px minimum targets, no hidden critical text, works with reduced motion and `forced-colors`.
-- **Screen readers:** Native buttons/audio/landmarks, skip link, mounted `role="status"` announcements, silent visual timer with 20s warning, zero auto-playing media.
-- **No dark patterns:** No voice cloning, no emotion scoring, no social feeds, no invented quotes.
-
----
-
-## Roadmap (5-Day Hackathon)
-
-- [x] **Day 1 (25 Dec) — Started:** Local capture, playback, download, Saaras v4 adapter, timed phrase links, unit tests, CI, open-source README. *(Pending: live API call verification with rotated key.)*
-- [ ] **Day 2 (26 Dec) — First Recipe:** Durable local/cloud save, transcript revisions & word IDs, Sarvam 105B recipe structuring with evidence IDs, plain story fallback.
-- [ ] **Day 3 (27 Dec) — Find the Voice:** Permission-filtered search, English ↔ Hindi retrieval, honest abstention (*"Salt isn't mentioned"*), optional follow-up question + Bulbul voice prompt, public sample demo.
-- [ ] **Day 4 (28 Dec) — Trust & Accessibility:** Failure recovery matrix (402/429/5xx, interrupted uploads, offline drafts), screen-reader walkthrough, evaluation harness (`evals/cases.jsonl`), optional read-only sharing with revocation.
-- [ ] **Day 5 (29 Dec) — Release:** Clean-clone verification, 90-second captioned demo video, real metrics table, final submission.
-
----
-
-## Privacy & Safety Commitments
-
-- **Consent first:** Recording, cloud transcription, saving, sharing, and demo inclusion are separate explicit choices.
-- **Original always wins:** Failed AI calls, bad timings, or edited text never overwrite or delete the original audio.
-- **Honest abstention:** If a detail isn't in the recording, BolPotli says so instead of inventing quantities, dates, or medical/food-safety advice.
-- **License boundary:** The [MIT License](LICENSE) covers **only the source code** in this repository. It never grants any rights over anyone's private voice recordings, photos, or transcripts.
-
----
-
-## Running Checks
-
-```bash
-python -m unittest -v
-python -m py_compile server.py test_day1.py
-```
-
-See [`.github/workflows/check.yml`](.github/workflows/check.yml) for the exact CI checks executed on every push and pull request.
-
----
-
-## Reference Links
-
-- [Sarvam Saaras REST API](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api)
-- [Sarvam Word-Level Timestamps](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/how-to/word-level-timestamps)
-- [Sarvam Batch STT](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/batch-api)
-- [Sarvam Chat Completions](https://docs.sarvam.ai/api/token-factory/chat-completions) · [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism)
-- [Sarvam Bulbul TTS](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api) · [Translate](https://docs.sarvam.ai/api-reference/text/translate-text)
-- [WCAG 2.2 Quick Reference](https://www.w3.org/WAI/WCAG22/quickref/)
+- **WCAG 2.2 AA design system:** Light & dark themes (`prefers-color-scheme`), 48×48 CSS px minimum targets, visible keyboard focus outlines, skip link, mounted `role="status"` live region, `dir="auto"` and `lang` attributes, `prefers-reduced-motion`, and `forced-colors` support.
+- **No XSS / no secrets in browser:** Zero `innerHTML` usage across `index.html`; API key stays strictly on the server.
+- **License boundary:** The [MIT License](LICENSE) covers **only the source code**. It never grants rights to anyone's private voice recordings, photos, or transcripts.
 
 ---
 

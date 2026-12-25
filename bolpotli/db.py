@@ -1,0 +1,197 @@
+"""SQLite persistence layer for BolPotli (revisions, word IDs, grants, audit)."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+SCHEMA = """
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS memories (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL DEFAULT 'local',
+    title TEXT NOT NULL DEFAULT 'Untitled memory',
+    speaker_label TEXT NOT NULL DEFAULT 'Unnamed speaker',
+    kind TEXT NOT NULL DEFAULT 'plain',
+    language TEXT NOT NULL DEFAULT '',
+    is_sample INTEGER NOT NULL DEFAULT 0,
+    date_precision TEXT NOT NULL DEFAULT 'undated',
+    approx_date TEXT,
+    revision INTEGER NOT NULL DEFAULT 1,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_memories_owner_updated ON memories(owner_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS assets (
+    id TEXT PRIMARY KEY,
+    memory_id TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'original',
+    object_key TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    byte_size INTEGER NOT NULL,
+    duration_ms INTEGER,
+    checksum TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'verified',
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(memory_id) REFERENCES memories(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_assets_memory ON assets(memory_id);
+
+CREATE TABLE IF NOT EXISTS consent_events (
+    id TEXT PRIMARY KEY,
+    memory_id TEXT NOT NULL,
+    actor_id TEXT NOT NULL DEFAULT 'local',
+    operation TEXT NOT NULL,
+    granted INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    revoked_at INTEGER,
+    FOREIGN KEY(memory_id) REFERENCES memories(id)
+);
+
+CREATE TABLE IF NOT EXISTS transcripts (
+    id TEXT PRIMARY KEY,
+    memory_id TEXT NOT NULL,
+    asset_id TEXT,
+    revision INTEGER NOT NULL,
+    source TEXT NOT NULL DEFAULT 'manual',
+    language TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL,
+    words_json TEXT NOT NULL DEFAULT '[]',
+    phrases_json TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(memory_id) REFERENCES memories(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_transcripts_memory_rev ON transcripts(memory_id, revision DESC);
+
+CREATE TABLE IF NOT EXISTS derivatives (
+    id TEXT PRIMARY KEY,
+    memory_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    model TEXT NOT NULL,
+    source_revision INTEGER NOT NULL,
+    payload_json TEXT NOT NULL,
+    stale INTEGER NOT NULL DEFAULT 0,
+    approved INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(memory_id) REFERENCES memories(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_derivatives_memory ON derivatives(memory_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS followups (
+    id TEXT PRIMARY KEY,
+    memory_id TEXT NOT NULL,
+    field_name TEXT NOT NULL DEFAULT '',
+    question_text TEXT NOT NULL,
+    language TEXT NOT NULL DEFAULT 'en-IN',
+    status TEXT NOT NULL DEFAULT 'open',
+    answer_memory_id TEXT,
+    answer_text TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY(memory_id) REFERENCES memories(id)
+);
+
+CREATE TABLE IF NOT EXISTS grants (
+    id TEXT PRIMARY KEY,
+    memory_id TEXT NOT NULL,
+    recipient_label TEXT NOT NULL DEFAULT 'Invited listener',
+    role TEXT NOT NULL DEFAULT 'listener',
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at INTEGER,
+    revoked_at INTEGER,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(memory_id) REFERENCES memories(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_grants_memory ON grants(memory_id);
+
+CREATE TABLE IF NOT EXISTS usage_ledger (
+    id TEXT PRIMARY KEY,
+    memory_id TEXT,
+    operation TEXT NOT NULL,
+    product TEXT NOT NULL,
+    status TEXT NOT NULL,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    estimated_inr REAL NOT NULL DEFAULT 0.0,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_events (
+    id TEXT PRIMARY KEY,
+    actor_id TEXT NOT NULL DEFAULT 'local',
+    memory_id TEXT,
+    action TEXT NOT NULL,
+    result TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+"""
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+class Database:
+    """Thread-safe SQLite wrapper using short atomic transactions."""
+
+    def __init__(self, db_path: Path):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        with self._lock:
+            self._conn.executescript(SCHEMA)
+            self._conn.commit()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> sqlite3.Cursor:
+        with self._lock:
+            cur = self._conn.execute(sql, params)
+            self._conn.commit()
+            return cur
+
+    def query_one(self, sql: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(sql, params).fetchone()
+            return dict(row) if row else None
+
+    def query_all(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(sql, params).fetchall()
+            return [dict(r) for r in rows]
+
+    def transaction(self, fn):
+        with self._lock:
+            try:
+                cur = self._conn.cursor()
+                result = fn(cur)
+                self._conn.commit()
+                return result
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    @staticmethod
+    def loads_json(value: str | None, default: Any):
+        if not value:
+            return default
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return default

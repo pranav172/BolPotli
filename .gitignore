@@ -19,6 +19,12 @@ recordings/
 exports/
 tmp/
 
+# Private local archive (SQLite DB and original audio blobs)
+data/
+*.db
+*.db-wal
+*.db-shm
+
 # Python
 __pycache__/
 *.py[cod]

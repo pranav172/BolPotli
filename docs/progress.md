@@ -3,20 +3,25 @@
 ## 2026-12-25 — Day 1 · Started (Local capture + Saaras transcription)
 
 - **User-visible goal:** Record or select a short voice clip (up to 25s capture / 30s upload), play and download the original, opt in to Sarvam Saaras v4 transcription, and jump back to the original audio from word-timed phrase links.
-- **Files added:**
-  - `server.py` (loopback HTTP server, multipart Saaras REST adapter, phrase grouping from word timings)
-  - `index.html` (accessible single-page recorder, native player, consent checkbox, phrase links, text edit/export)
-  - `test_day1.py` (offline unit tests + mocked HTTP handler tests)
-  - `README.md` (open-source overview, system design, architecture diagrams, setup, roadmap, privacy & API plan)
-  - `.gitignore`, `.env.example`, `LICENSE` (MIT for code only)
-  - `.github/workflows/check.yml` (CI for Python unit tests, compile check, and inline JS syntax check)
+- **Automated checks:** `python -m unittest -v` — **8 passed, 0 failed** (2.19s).
+- **Commit:** `f9239cc` pushed to `github.com/pranav172/BolPotli`.
+
+## 2026-12-25 — v0.5.0 · Full Local Build (Days 1–5 Scope)
+
+- **User-visible goal:** Complete zero-dependency local archive with immutable originals, transcript revisions, optimistic concurrency, evidence-linked recipe/story structuring (Sarvam 105B + deterministic offline fallback), bilingual grounded search with honest abstention, follow-up Q&A stored separately, Cook mode, read-only invitations with revocation, portable export, tombstoned delete, and 30-case evaluation harness.
+- **Modules added:**
+  - `bolpotli/config.py`, `bolpotli/db.py`, `bolpotli/storage.py`
+  - `bolpotli/evidence.py`, `bolpotli/sarvam.py`, `bolpotli/sample.py`, `bolpotli/service.py`
+  - `server.py` (Day 1 `/transcribe` preserved + full `/v1/*` API + HTTP `206` Range playback)
+  - `index.html` (WCAG 2.2 AA multi-view UI: Record, Library, Search, Detail, Cook mode; light/dark theme)
+  - `evals/cases.jsonl` & `evals/run_eval.py` (30 evaluation cases)
+  - `tests/test_domain.py`, `tests/test_http.py`, `docs/API.md`
 - **Automated checks:**
-  - `python -m unittest -v`: **8 passed, 0 failed** (2.19s).
-  - `python -m py_compile server.py test_day1.py`: to be verified in CI / before push.
-- **Manual checks pending:**
-  - Live Saaras API call with a rotated API key (user-only local terminal prompt).
-  - Real microphone recording, playback, and phrase seeking in desktop Chrome/Edge.
-  - Screen-reader verification (NVDA / TalkBack / VoiceOver).
-- **API debit observed:** Not yet run live.
-- **Blockers:** Rotate the API key that was shared in an image before running live calls.
-- **Next action:** Push Day 1 open-source repo to `github.com/pranav172/BolPotli`, run a live local Hindi test clip, capture a 20–30s browser-only demo clip, and proceed to Day 2 (private persistence + recipe structuring with Sarvam 105B).
+  - `python -m unittest test_day1.py tests/test_domain.py tests/test_http.py -v`: **20 passed, 0 failed** (3.11s).
+  - `python evals/run_eval.py`: **30/30 passed**.
+- **Manual checks still pending:**
+  - Live Saaras / 105B / Translate / Bulbul calls with a rotated API key (hidden terminal prompt).
+  - Real browser microphone capture & phrase seek verification on desktop and mobile.
+  - Real screen-reader walkthrough (NVDA / TalkBack / VoiceOver).
+- **API debit observed:** Not yet run live (all tests and evals run offline with zero API spend).
+- **Security note:** Rotate the Sarvam key previously shared in a screenshot before running live calls.

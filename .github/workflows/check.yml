@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  unit-and-syntax:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -21,11 +21,14 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run Day 1 unit tests
-        run: python -m unittest -v
+      - name: Run full unit and HTTP integration suite
+        run: python -m unittest test_day1.py tests/test_domain.py tests/test_http.py -v
+
+      - name: Run 30-case evaluation harness
+        run: python evals/run_eval.py
 
       - name: Compile Python sources
-        run: python -m py_compile server.py test_day1.py
+        run: python -m py_compile server.py test_day1.py evals/run_eval.py bolpotli/*.py tests/*.py
 
       - name: Check inline JavaScript syntax
         run: |
