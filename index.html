@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BolPotli · Keep a voice</title>
+<style>
+*{box-sizing:border-box}body{background:#faf5e9;color:#221f38;font:18px/1.55 system-ui,sans-serif;margin:0}main,header{width:min(94%,960px);margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}header{padding:18px 0;border-bottom:1px solid #b8af9b}strong.logo{font:700 30px Georgia;letter-spacing:-1.3px}svg{vertical-align:middle;margin-right:7px}main{padding:26px 0 52px}h1,h2,p{margin:0}h1{font:normal clamp(34px,5.4vw,56px)/1.1 Georgia,serif;letter-spacing:-1px;margin:8px 0 14px}h2{font-size:21px}small,.note{font-size:16px;color:#574f61}section{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:24px;align-items:start}article{min-width:0;background:#fffdf7;padding:22px;border:1px solid #c8beaa;border-radius:18px;display:grid;gap:16px}button,a,input,textarea{font:inherit;color:inherit;max-width:100%}button,a.download,input::file-selector-button{font:inherit;background:#fffdf7;border:1px solid #716a79;border-radius:10px;padding:12px 16px;min-height:52px;cursor:pointer;text-align:center}a.download{display:block}button:hover{background:#f7edda}button:disabled{opacity:.56;cursor:default}#rec{background:#953919;color:white;font-weight:700}#send{background:#302b57;color:white;font-weight:600}input[type=file]{display:block;width:100%;font-size:16px;margin-top:8px}textarea{display:block;width:100%;padding:12px;border:1px solid #716a79;border-radius:8px;background:white;min-height:160px}*:focus-visible{outline:4px solid #00645e;outline-offset:4px}audio{width:100%}#status{background:#ece6f6;padding:14px;border-radius:12px;font-size:17px;margin-top:16px}#clock{font:600 24px monospace}.stack{display:grid;gap:14px;min-width:0}.tag{font-weight:600;letter-spacing:1px;text-transform:uppercase;font-size:13px;color:#833518}#rows button{text-align:left;overflow-wrap:anywhere}#rows{display:grid;gap:10px}input[type=checkbox]{width:24px;height:24px;vertical-align:middle}.skip{position:absolute;left:-5000px;background:white}.skip:focus{left:10px;top:10px}[hidden]{display:none!important}label{display:block}#right{border-top:5px solid #302b57}
+@media(max-width:760px){section{grid-template-columns:minmax(0,1fr)}article{padding:16px}main{padding-top:14px}header{padding:14px 0}}
+@media(forced-colors:active){button{border:2px solid ButtonText}}
+</style></head><body>
+<a href="#rec" class="skip">Skip to recorder</a>
+<header><strong class="logo"><svg aria-hidden="true" width="34" height="38" viewBox="0 0 34 38"><path fill="#953919" d="M8 2Q17 6 26 2L22 11Q38 31 23 35Q17 37 11 35Q-4 31 12 11Z"/><path d="M9 11h16M10 24v-5m5 9V16m5 10v-8m5 6v-4" stroke="#faf5e9" stroke-width="2.3" stroke-linecap="round"/></svg>BolPotli</strong><small id="mode">Checking local server…</small></header>
+<main><div class="tag">First recording · private preview</div>
+<h1>Keep the way they say it.</h1>
+<p>Try a family recipe, a childhood memory or a note to your future self.</p>
+<div id="status" role="status" aria-live="polite" aria-atomic="true">Ask before recording anyone. This page forgets your clip when you leave. Download a copy to keep it.</div>
+<section><article aria-labelledby="lefthead"><div class="row"><h2 id="lefthead">1. Capture a voice</h2><span aria-hidden="true" id="clock">0:00</span></div>
+<small id="hint">Record up to 25 seconds. Press the same button again to stop. A screen reader alert is provided at 20 seconds.</small>
+<button id="rec" aria-describedby="hint">Start recording</button>
+<label>Or choose a short recording<input type="file" id="file" accept="audio/*" aria-describedby="filehint"></label>
+<small id="filehint">WAV, MP3, WebM, Ogg, AAC or M4A. Maximum 30 seconds and 6 MiB.</small>
+<div class="stack" id="clip" hidden><audio controls id="player" aria-label="Original recording"></audio>
+<a id="save" class="download" download>Download original audio</a>
+<label><input type="checkbox" id="consent"> I have permission to send this clip to Sarvam for transcription.</label>
+<button id="send" disabled>Transcribe with Saaras</button>
+<small>Sending uses API credits. You can also type a transcript without sending the recording.</small>
+<button id="clear">Remove clip and text from page</button>
+</div></article>
+<article id="right" aria-labelledby="righthead"><h2 id="righthead">2. Listen back</h2>
+<p class="note" id="intro">After transcription, select a phrase to play from that point in the original recording.</p>
+<div id="rows"></div>
+<label for="text">Transcript or personal notes</label>
+<textarea id="text" dir="auto" placeholder="Your words go here."></textarea>
+<small>Check names and quantities. Editing the text leaves the original audio and timed phrases intact. Download your text before leaving.</small>
+<button id="export">Download text</button></article></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),statusMsg=s=>$('status').textContent=s
+let configured=false,recorder,stream,blob,url,timer,elapsed,parts,live=false,working=false,waiting=false
+const player=$('player'),ext={'audio/wav':'wav','audio/x-wav':'wav','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/webm':'webm','audio/mpeg':'mp3','audio/ogg':'ogg','audio/aac':'aac'}
+fetch('/mode').then(r=>r.json()).then(j=>{configured=j.configured;$('mode').textContent=configured?'Local · key configured':'Local · offline mode';sync()}).catch(()=>$('mode').textContent='Offline · start server.py for transcription')
+function sync(){
+ $('rec').disabled=waiting||working||!!blob
+ $('file').disabled=waiting||working||live||!!blob
+ $('send').disabled=!configured||!blob||working||!$('consent').checked
+ $('clear').disabled=working
+ $('consent').disabled=working
+ $('clip').hidden=!blob
+}
+function closeMic(){clearInterval(timer);if(stream)stream.getTracks().forEach(x=>x.stop());stream=null}
+function take(b){
+ if(!b.size){statusMsg('The clip is empty. Try again or choose a file.');sync();return}
+ blob=b;url=URL.createObjectURL(b);player.src=url
+ const kind=b.type.split(';')[0];$('save').href=url;$('save').download='BolPotli.'+(ext[kind]||'audio')
+ sync();statusMsg('Clip ready. Download the original to keep it. You can now play or transcribe it.');$('save').focus()
+}
+$('file').onchange=()=>{let f=$('file').files[0];if(f)take(f)}
+$('consent').onchange=sync
+$('rec').onclick=async()=>{
+ if(live){if(recorder.state!=='inactive')recorder.stop();return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){statusMsg('Recording unavailable. Choose an audio file or type your words.');return}
+ waiting=true;sync();statusMsg('Waiting for microphone permission.')
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:true})
+  let type=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(x=>MediaRecorder.isTypeSupported(x))
+  recorder=new MediaRecorder(stream,type?{mimeType:type}:{})
+  parts=[];let failed=false
+  recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data)}
+  recorder.onerror=()=>{failed=true;closeMic();statusMsg('Recording interrupted. Check any partial audio before using it.')}
+  recorder.onstop=()=>{
+   live=false;closeMic();$('rec').textContent='Start recording'
+   let b=new Blob(parts,{type:recorder.mimeType||parts[0]?.type||'audio/webm'});parts=[];take(b)
+   if(failed)statusMsg('Interrupted. A partial recording may be available. Listen and download before retrying.')
+  }
+  recorder.start(1000);live=true;waiting=false;sync();$('rec').textContent='Stop recording';$('rec').focus()
+  statusMsg('Recording started. Press Stop recording when finished.')
+  let start=performance.now(),warned=false
+  timer=setInterval(()=>{elapsed=Math.floor((performance.now()-start)/1000);$('clock').textContent='0:'+String(elapsed).padStart(2,'0')
+   if(elapsed>=20&&!warned){statusMsg('About five seconds left.');warned=true}
+   if(elapsed>=25&&recorder.state==='recording')recorder.stop()
+  },200)
+ }catch{closeMic();waiting=false;live=false;sync();statusMsg('Microphone unavailable. Check permission or choose an audio file.');$('file').focus()}
+}
+$('send').onclick=async()=>{
+ if(!configured||working||!blob||!$('consent').checked)return
+ const kind=blob.type.split(';')[0]
+ if(!ext[kind]||blob.size>6291456||(Number.isFinite(player.duration)&&player.duration>30)){
+   statusMsg('Use a supported clip up to 30 seconds and 6 MiB. Keep the original and try a shorter copy.');return}
+ if($('text').value.trim()&&!confirm('Replace your notes with the transcript? Download them first if needed.'))return
+ working=true;sync();$('text').readOnly=true;statusMsg('Sending audio to Sarvam. Your local copy is still available.')
+ const ctrl=new AbortController(),limit=setTimeout(()=>ctrl.abort(),42000)
+ try{
+  let r=await fetch('/transcribe',{method:'POST',headers:{'Content-Type':kind,'X-BolPotli':'1'},body:blob,signal:ctrl.signal})
+  let j=await r.json()
+  if(!r.ok){statusMsg(j.error||'Request failed. Keep the original.');return}
+  if(!j.transcript?.trim()){statusMsg('No speech found. Check playback or type your notes.');return}
+  $('text').value=j.transcript;$('text').lang=j.language||'';$('rows').replaceChildren()
+  for(const row of j.rows){
+    if(Number.isFinite(player.duration)&&row.start>=player.duration)continue
+    const btn=document.createElement('button')
+    btn.textContent='Play from '+row.start.toFixed(1)+' seconds · '
+    const span=document.createElement('span');span.lang=j.language||'';span.textContent=row.text;btn.append(span)
+    btn.onclick=async()=>{try{player.currentTime=Math.max(0,row.start-.18);await player.play()}catch{statusMsg('Could not seek. Play the original recording above.')}}
+    $('rows').append(btn)
+  }
+  const n=$('rows').children.length
+  $('intro').textContent=n?'Play from any phrase. Use the original audio controls to pause.':'Word timing unavailable. Play the full original above.'
+  statusMsg('Transcript ready. '+n+' playback links. Review the text before saving.')
+  ;($('rows').firstElementChild||$('text')).focus()
+ }catch{statusMsg('Network or timeout error. Keep the original. A retry may use more credits.')}
+ finally{clearTimeout(limit);working=false;$('text').readOnly=false;sync()}
+}
+$('clear').onclick=()=>{
+ if(!confirm('Remove audio and notes from this page? Download first to keep them. Copies already sent or downloaded are separate.'))return
+ player.pause();player.removeAttribute('src');player.load();URL.revokeObjectURL(url);blob=url=recorder=null
+ $('save').removeAttribute('href');$('rows').replaceChildren();$('intro').textContent='Ready for a new recording.';$('text').value=$('file').value='';$('text').lang='';$('consent').checked=false;$('clock').textContent='0:00';sync();statusMsg('Removed from this page.');$('rec').focus()
+}
+$('export').onclick=()=>{
+ if(!$('text').value.trim()){statusMsg('Enter text or transcribe a clip first.');$('text').focus();return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('text').value],{type:'text/plain;charset=utf-8'}));a.download='BolPotli.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+window.addEventListener('pagehide',closeMic)
+window.addEventListener('beforeunload',e=>{if(blob||live||$('text').value){e.preventDefault();e.returnValue=''}})
+</script></body></html>

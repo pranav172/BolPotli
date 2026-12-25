@@ -1,0 +1,42 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Private recordings and exports (NEVER commit family audio or transcripts)
+*.wav
+*.mp3
+*.m4a
+*.webm
+*.ogg
+*.aac
+*.flac
+BolPotli.txt
+BolPotli.*
+recordings/
+exports/
+tmp/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Future web app
+node_modules/
+.next/
+dist/
+coverage/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
