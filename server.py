@@ -329,7 +329,13 @@ class App(BaseHTTPRequestHandler):
                     m.group(1),
                     str(body.get("answer_text") or ""),
                     speaker_label=str(body.get("speaker_label") or "Follow-up speaker"),
+                    answer_memory_id=body.get("answer_memory_id"),
                 )
+                return self.send(200, fu)
+
+            m = _match(r"/v1/followups/([a-zA-Z0-9_-]+)/skip", path)
+            if m:
+                fu = svc.skip_followup(m.group(1))
                 return self.send(200, fu)
 
             if path == "/v1/assistant/speak":

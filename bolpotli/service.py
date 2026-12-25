@@ -563,6 +563,7 @@ class BolPotliService:
         *,
         owner_id: str = "local",
         speaker_label: str = "Follow-up speaker",
+        answer_memory_id: str | None = None,
     ) -> dict[str, Any]:
         fu = self.db.query_one(
             """SELECT f.* FROM followups f JOIN memories m ON f.memory_id = m.id
@@ -572,21 +573,40 @@ class BolPotliService:
         if not fu:
             raise ServiceError(404, "not_found", "Follow-up question not found.")
         ans = (answer_text or "").strip()[:2000]
-        if not ans:
-            raise ServiceError(422, "empty_answer", "Answer text cannot be empty.")
-        # Save as a SEPARATE memory so the original recording stays intact
-        child = self.create_memory(
-            owner_id=owner_id,
-            title=f"Follow-up · {fu['field_name'] or 'Answer'}",
-            speaker_label=speaker_label,
-            kind="plain",
-            language=fu["language"],
-            transcript_text=ans,
-            transcript_source="followup_note",
-        )
+        if not ans and not answer_memory_id:
+            raise ServiceError(422, "empty_answer", "Answer text or recording is required.")
+        linked_id = answer_memory_id
+        if linked_id:
+            self._require_memory(linked_id, owner_id)
+        else:
+            # Save as a SEPARATE memory so the original recording stays intact
+            child = self.create_memory(
+                owner_id=owner_id,
+                title=f"Follow-up · {fu['field_name'] or 'Answer'}",
+                speaker_label=speaker_label,
+                kind="plain",
+                language=fu["language"],
+                transcript_text=ans,
+                transcript_source="followup_note",
+            )
+            linked_id = child["id"]
         self.db.execute(
             "UPDATE followups SET status='answered', answer_memory_id=?, answer_text=?, updated_at=? WHERE id=?",
-            (child["id"], ans, now_ms(), followup_id),
+            (linked_id, ans or "Voice clarification attached", now_ms(), followup_id),
+        )
+        return self.db.query_one("SELECT * FROM followups WHERE id = ?", (followup_id,)) or {}
+
+    def skip_followup(self, followup_id: str, *, owner_id: str = "local") -> dict[str, Any]:
+        fu = self.db.query_one(
+            """SELECT f.* FROM followups f JOIN memories m ON f.memory_id = m.id
+            WHERE f.id = ? AND m.owner_id = ? AND m.deleted_at IS NULL""",
+            (followup_id, owner_id),
+        )
+        if not fu:
+            raise ServiceError(404, "not_found", "Follow-up question not found.")
+        self.db.execute(
+            "UPDATE followups SET status='skipped', updated_at=? WHERE id=?",
+            (now_ms(), followup_id),
         )
         return self.db.query_one("SELECT * FROM followups WHERE id = ?", (followup_id,)) or {}
 

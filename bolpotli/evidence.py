@@ -444,7 +444,19 @@ def deterministic_organise(
                 "reason": "absent_in_recording",
                 "prompt_hi": "इसमें नमक कब और कितना डालते हैं?",
                 "prompt_en": "When and how much salt goes in?",
+                "step_id": None,
             })
+        # Surface one crisp vague-measure follow-up for mustard oil when spoken vaguely
+        for ing in ingredients:
+            if ing.get("name") == "mustard oil" and ing.get("amount_spoken"):
+                open_questions.insert(0, {
+                    "field": "mustard oil",
+                    "reason": "vague_measure",
+                    "prompt_hi": "सरसों का तेल कितना डालना है?",
+                    "prompt_en": "How much mustard oil should I use?",
+                    "step_id": ing.get("source_step"),
+                })
+                break
 
     return {
         "kind": kind,

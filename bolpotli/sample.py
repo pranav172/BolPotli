@@ -71,13 +71,13 @@ def sample_records() -> list[dict]:
     return [
         {
             "id": "sample_aloo_chokha",
-            "title": "Sample · Aloo chokha (fictional)",
-            "speaker_label": "Demo speaker (Maa example)",
+            "title": "Aloo chokha",
+            "speaker_label": "Maa",
             "kind": "recipe",
             "language": "hi-IN",
             "is_sample": True,
             "date_precision": "undated",
-            "approx_date": None,
+            "approx_date": "25 Dec",
             "notes": "Saved fictional example from the BolPotli spec. No real family recording is stored here.",
             "transcript": chokha_text,
             "words": chokha_words,
@@ -86,8 +86,8 @@ def sample_records() -> list[dict]:
         },
         {
             "id": "sample_patna_train",
-            "title": "Sample · First train journey (fictional)",
-            "speaker_label": "Demo speaker (Story example)",
+            "title": "Train journey",
+            "speaker_label": "Demo speaker",
             "kind": "story",
             "language": "hi-IN",
             "is_sample": True,

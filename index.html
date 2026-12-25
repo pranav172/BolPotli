@@ -3,793 +3,1125 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BolPotli · बोलपोटली — Keep the way they say it</title>
+<title>BolPotli · बोलपोटली</title>
 <style>
 :root{
-  --paper:#faf5e9;--surface:#fffdf7;--ink:#221f38;--quiet:#574f61;
-  --action:#302b57;--on-action:#fff;--record:#953919;--on-record:#fff;
-  --focus:#00645e;--border:#716a79;--hairline:#dad1bf;
-  --success:#20573a;--error:#93232c;--highlight:#ffe4a6;--status-bg:#ece6f6;
-  --radius:10px;--panel-radius:16px;
+  --canvas:#FAF9F6;--surface:#FFFFFF;--ink:#22231F;--muted:#60625B;
+  --rule:#E4E3DC;--field-edge:#807F77;--accent:#AB3F1D;--on-accent:#FFFFFF;
+  --selected:#F8EAE1;--focus:#00685E;--wave-rest:#C9C7BE;
+  --radius:10px;--font-serif:Georgia,"Times New Roman",serif;
+  --font-sans:system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari","Nirmala UI",sans-serif;
+}
+:root[data-theme="dark"]{
+  --canvas:#171816;--surface:#222320;--ink:#F6F4EE;--muted:#BDBFB6;
+  --rule:#393B35;--field-edge:#999B91;--accent:#FFAA86;--on-accent:#29150E;
+  --selected:#412B21;--focus:#82E2D3;--wave-rest:#4A4C45;
 }
 @media(prefers-color-scheme:dark){
-  :root{
-    --paper:#191822;--surface:#242330;--ink:#fff4dc;--quiet:#d5cdda;
-    --action:#d7ccff;--on-action:#211b37;--record:#ffb899;--on-record:#301106;
-    --focus:#75efe2;--border:#b4a9c3;--hairline:#4b4557;
-    --success:#a6e9bd;--error:#ffb9b9;--highlight:#4d3d21;--status-bg:#2d2a40;
+  :root:not([data-theme="light"]){
+    --canvas:#171816;--surface:#222320;--ink:#F6F4EE;--muted:#BDBFB6;
+    --rule:#393B35;--field-edge:#999B91;--accent:#FFAA86;--on-accent:#29150E;
+    --selected:#412B21;--focus:#82E2D3;--wave-rest:#4A4C45;
   }
 }
 *{box-sizing:border-box}
-body{background:var(--paper);color:var(--ink);font:18px/1.55 system-ui,-apple-system,sans-serif;margin:0}
-header,main,footer{width:min(94%,1080px);margin:auto}
-header{padding:16px 0;border-bottom:1px solid var(--hairline);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
-.logo{font:700 28px Georgia,serif;letter-spacing:-1px;display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink)}
-.logo-hi{font-size:18px;font-weight:500;color:var(--quiet)}
-nav{display:flex;gap:8px;flex-wrap:wrap}
-nav button{min-height:48px;padding:10px 16px;background:transparent;border:1px solid var(--border);border-radius:var(--radius);font-weight:600}
-nav button[aria-current="page"]{background:var(--action);color:var(--on-action);border-color:var(--action)}
-main{padding:24px 0 64px}
-h1{font:normal clamp(32px,5vw,50px)/1.12 Georgia,serif;letter-spacing:-.8px;margin:6px 0 10px}
-h2{font-size:22px;margin:0 0 8px}
-h3{font-size:19px;margin:0 0 6px}
-p{margin:0}
-small,.note{font-size:16px;color:var(--quiet)}
-.tag{font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:13px;color:var(--record)}
-#status{background:var(--status-bg);padding:14px 16px;border-radius:12px;font-size:17px;margin:16px 0 20px;border:1px solid var(--hairline)}
-.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
-.panel{min-width:0;background:var(--surface);padding:22px;border:1px solid var(--hairline);border-radius:var(--panel-radius);display:grid;gap:14px}
-.panel-accent{border-top:5px solid var(--action)}
-.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
-.stack{display:grid;gap:12px;min-width:0}
-.btn-row{display:flex;flex-wrap:wrap;gap:10px}
-button,a.download,input,select,textarea{font:inherit;color:inherit;max-width:100%}
-button,a.download,input::file-selector-button{
-  background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
-  padding:12px 16px;min-height:48px;cursor:pointer;text-align:center;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;
-}
-button:hover:not(:disabled),a.download:hover{filter:brightness(.96)}
-button:disabled{opacity:.55;cursor:default}
-.btn-primary{background:var(--action);color:var(--on-action);border-color:var(--action);font-weight:600}
-.btn-record{background:var(--record);color:var(--on-record);border-color:var(--record);font-weight:700;min-height:60px;font-size:19px}
-.btn-danger{border-color:var(--error);color:var(--error)}
-input[type=text],input[type=search],select,textarea{
-  display:block;width:100%;padding:12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);min-height:48px;
-}
-textarea{min-height:150px;line-height:1.6}
-input[type=checkbox]{width:24px;height:24px;vertical-align:middle}
-label{display:block;font-weight:500}
-label.check{display:flex;align-items:flex-start;gap:10px;font-weight:400;cursor:pointer}
-audio{width:100%}
-#clock{font:600 22px ui-monospace,monospace;font-variant-numeric:tabular-nums}
-#rows button{text-align:left;justify-content:flex-start;overflow-wrap:anywhere}
-#rows{display:grid;gap:10px}
-.list-item{padding:16px 0;border-bottom:1px solid var(--hairline);display:grid;gap:6px}
-.list-item:last-child{border-bottom:none}
-.pill{display:inline-block;padding:2px 10px;border-radius:999px;border:1px solid var(--border);font-size:14px;color:var(--quiet)}
-.pill-sample{background:var(--highlight);color:var(--ink);border-color:transparent;font-weight:600}
-.step-card{padding:16px;border-left:4px solid var(--action);background:var(--paper);border-radius:8px;display:grid;gap:8px}
-.aside-card{padding:14px;border-left:4px solid var(--hairline);background:var(--paper);border-radius:8px}
-.cook-step{font-size:clamp(24px,3.6vw,34px);line-height:1.45;margin:12px 0}
-.skip{position:absolute;left:-5000px;background:var(--surface);color:var(--ink);padding:12px;z-index:10;border:2px solid var(--focus)}
+html,body{margin:0;padding:0;background:var(--canvas);color:var(--ink);font:16px/1.5 var(--font-sans);overflow-x:hidden}
+.skip{position:absolute;left:-9999px;background:var(--surface);color:var(--ink);padding:12px 16px;border:2px solid var(--focus);z-index:100;border-radius:var(--radius)}
 .skip:focus{left:12px;top:12px}
 *:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 [hidden]{display:none!important}
-@media(max-width:780px){.grid-2{grid-template-columns:minmax(0,1fr)}.panel{padding:16px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-@media(forced-colors:active){button{border:2px solid ButtonText}}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Top header — 76px */
+.site-header{
+  height:76px;border-bottom:1px solid var(--rule);background:var(--canvas);
+  display:flex;align-items:center;padding:0 32px;
+}
+.header-inner{width:min(100%,1200px);margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{
+  display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);
+  min-height:48px;background:transparent;border:none;padding:0 4px;cursor:pointer;
+}
+.brand-en{font:700 26px/1 var(--font-serif);letter-spacing:-0.02em}
+.brand-hi{font:400 17px/1.2 var(--font-sans);color:var(--muted)}
+.header-actions{display:flex;align-items:center;gap:8px}
+
+/* Buttons & inputs */
+button,a.btn-link,input,select,textarea{font:inherit;color:inherit;max-width:100%}
+button,.btn-link{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:48px;padding:0 16px;border-radius:var(--radius);border:1px solid transparent;
+  background:transparent;cursor:pointer;text-decoration:none;font-weight:500;
+  transition:opacity 140ms ease,background-color 140ms ease;
+}
+button:disabled{opacity:0.5;cursor:default}
+.btn-icon{width:48px;padding:0;color:var(--ink)}
+.btn-icon:hover:not(:disabled),.btn-ghost:hover:not(:disabled){background:var(--selected)}
+.btn-outline{border-color:var(--field-edge);background:var(--surface)}
+.btn-outline:hover:not(:disabled){background:var(--selected)}
+.btn-record{
+  background:var(--accent);color:var(--on-accent);font-weight:600;padding:0 20px;min-height:48px;
+}
+.btn-record:hover:not(:disabled){opacity:0.92}
+.btn-dark{
+  background:var(--ink);color:var(--canvas);font-weight:600;padding:0 20px;min-height:48px;
+}
+.btn-dark:hover:not(:disabled){opacity:0.9}
+.btn-danger{color:var(--accent);border-color:var(--accent)}
+
+input[type=text],input[type=search],select,textarea{
+  width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--field-edge);
+  border-radius:var(--radius);background:var(--surface);color:var(--ink);
+}
+textarea{min-height:132px;line-height:1.6;resize:vertical}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+label.check{display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:15px}
+
+/* Split workspace — 1200px centered */
+.workspace{
+  width:min(100%,1200px);margin:0 auto;padding:36px 32px 64px;
+  display:grid;grid-template-columns:348px 1px minmax(0,1fr);gap:0 36px;align-items:start;
+}
+.divider{background:var(--rule);align-self:stretch;min-height:520px}
+
+/* Library column */
+.lib-col{min-width:0;display:grid;gap:16px}
+.lib-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.lib-head h2{font:600 22px/30px var(--font-sans);margin:0}
+.lib-count{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.search-wrap{position:relative}
+.search-wrap input{padding-left:42px}
+.search-icon{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.list-group-label{font-size:13px;font-weight:600;color:var(--muted);margin:12px 0 4px;letter-spacing:0.02em}
+.rec-list{display:grid}
+.rec-row{
+  width:100%;min-height:80px;padding:14px 16px;text-align:left;display:grid;gap:4px;
+  border:none;border-bottom:1px solid var(--rule);border-radius:0;background:transparent;
+  justify-content:stretch;align-content:center;position:relative;
+}
+.rec-row:hover{background:var(--selected)}
+.rec-row[aria-current="true"]{
+  background:var(--selected);border-bottom-color:transparent;
+  box-shadow:inset 3px 0 0 var(--accent);border-radius:6px;
+}
+.rec-row-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;width:100%}
+.rec-row-title{font:500 17px/24px var(--font-sans);overflow-wrap:anywhere}
+.rec-row-dur{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+.rec-row-meta{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.empty-lib{padding:24px 0;display:grid;gap:12px}
+.empty-lib p{margin:0;color:var(--muted)}
+
+/* Reading pane */
+.detail-col{min-width:0;max-width:66ch}
+.back-mobile{display:none;margin-bottom:8px;padding-left:0;color:var(--muted)}
+.detail-meta-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  font-size:14px;color:var(--muted);margin-bottom:6px;
+}
+.sample-pill{
+  font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;
+  border:1px solid var(--rule);background:var(--surface);color:var(--ink);
+}
+.detail-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:20px}
+.detail-title{font:400 36px/44px var(--font-serif);margin:0;letter-spacing:-0.015em;overflow-wrap:anywhere}
+
+/* Actions menu */
+.menu-wrap{position:relative;flex-shrink:0}
+.menu-pop{
+  position:absolute;right:0;top:52px;min-width:210px;background:var(--surface);
+  border:1px solid var(--rule);border-radius:12px;padding:6px;z-index:20;
+  box-shadow:0 8px 24px rgba(0,0,0,0.08);display:grid;gap:2px;
+}
+.menu-pop button{width:100%;justify-content:flex-start;min-height:44px;padding:0 12px;border-radius:8px;font-size:15px}
+
+/* Player — sits directly on page */
+.player-block{display:grid;grid-template-columns:56px minmax(0,1fr);gap:16px;align-items:center;margin:8px 0 24px}
+.play-circle{
+  width:56px;height:56px;min-height:56px;border-radius:50%;padding:0;
+  background:var(--ink);color:var(--canvas);border:none;flex-shrink:0;
+}
+.play-circle:hover:not(:disabled){opacity:0.9}
+.wave-area{min-width:0;display:grid;gap:6px}
+.wave-canvas-wrap{position:relative;height:68px;width:100%;display:flex;align-items:center}
+#wave-canvas{width:100%;height:68px;display:block}
+#seek-range{
+  position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;
+}
+#seek-range.plain-seek{position:static;opacity:1;height:36px;accent-color:var(--accent)}
+.wave-times{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.wave-times .elapsed{color:var(--accent);font-weight:500}
+.speed-btn{min-height:32px;padding:0 8px;font-size:13px;color:var(--muted);border-radius:6px;border:1px solid var(--rule)}
+.text-example-note{
+  padding:12px 14px;border-radius:10px;background:var(--selected);
+  font-size:14px;color:var(--muted);margin:0 0 20px;display:inline-flex;align-items:center;gap:8px;
+}
+
+/* Underlined views (Transcript / Recipe) */
+.view-tabs{display:flex;gap:24px;border-bottom:1px solid var(--rule);margin-bottom:20px}
+.tab-btn{
+  min-height:48px;padding:0 2px;border:none;border-radius:0;background:transparent;
+  color:var(--muted);font-weight:500;position:relative;
+}
+.tab-btn[aria-selected="true"]{color:var(--ink);font-weight:600}
+.tab-btn[aria-selected="true"]::after{
+  content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent);
+}
+
+/* Phrase & step rows */
+.phrase-list{display:grid;gap:8px}
+.phrase-row{
+  display:grid;grid-template-columns:52px minmax(0,1fr) 24px;gap:14px;align-items:baseline;
+  padding:14px 16px;border-radius:10px;background:transparent;position:relative;
+  transition:background-color 140ms ease;
+}
+.phrase-row[aria-current="true"]{
+  background:var(--selected);box-shadow:inset 3px 0 0 var(--accent);
+}
+.ts-btn{
+  min-height:32px;padding:0;background:transparent;border:none;color:var(--muted);
+  font-size:14px;font-variant-numeric:tabular-nums;justify-content:flex-start;align-self:start;
+}
+.phrase-row[aria-current="true"] .ts-btn{color:var(--accent);font-weight:600}
+.phrase-body{font-size:19px;line-height:32px;min-width:0;overflow-wrap:anywhere}
+.phrase-body strong{font-weight:600}
+.phrase-sub{display:block;font-size:16px;line-height:28px;color:var(--muted);margin-top:2px}
+.active-icon{color:var(--accent);align-self:center;display:none}
+.phrase-row[aria-current="true"] .active-icon{display:inline-flex}
+.aside-note{
+  margin-top:12px;padding:12px 16px;border-left:2px solid var(--rule);
+  color:var(--muted);font-size:15px;
+}
+
+/* Inline follow-up card (quiet filled bg, NO shadow) */
+.followup-card{
+  margin:14px 0 8px;padding:20px;border-radius:14px;
+  background:var(--surface);border:1px solid var(--rule);display:grid;gap:10px;
+}
+.fu-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);font-weight:500}
+.fu-hi{font:600 20px/30px var(--font-sans);margin:0}
+.fu-en{font-size:15px;color:var(--muted);margin:0}
+.fu-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px}
+.fu-answer-box{
+  margin-top:6px;padding:12px 14px;border-radius:10px;background:var(--selected);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px;
+}
+.follow-playback-btn{margin:8px 0 14px;min-height:36px;font-size:14px;padding:0 12px}
+
+/* Mobile bottom Record bar */
+.mobile-bar{
+  display:none;position:fixed;left:0;right:0;bottom:0;z-index:30;
+  padding:12px 20px calc(12px + env(safe-area-inset-bottom));
+  background:var(--canvas);border-top:1px solid var(--rule);
+}
+.mobile-bar .btn-record{width:100%;height:56px}
+
+/* Dialog / Recording Sheet */
+dialog.sheet{
+  width:min(94vw,520px);border:1px solid var(--rule);border-radius:18px;
+  background:var(--surface);color:var(--ink);padding:24px;
+  box-shadow:0 18px 48px rgba(0,0,0,0.18);
+  animation:sheetIn 180ms ease;
+}
+dialog.sheet::backdrop{background:rgba(20,20,18,0.45)}
+@keyframes sheetIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.sheet-head h2{font:400 24px/30px var(--font-serif);margin:0}
+.sheet-body{display:grid;gap:14px}
+.rec-timer{font:600 32px/1 var(--font-sans);font-variant-numeric:tabular-nums;text-align:center;padding:8px 0}
+.meter{height:8px;width:100%;border-radius:999px;background:var(--rule);overflow:hidden}
+.meter-fill{height:100%;width:0%;background:var(--accent);transition:width 80ms linear}
+.btn-stop{background:var(--accent);color:var(--on-accent);height:64px;font-weight:700;font-size:18px;width:100%}
+.btn-start-big{background:var(--accent);color:var(--on-accent);height:60px;font-weight:700;font-size:18px;width:100%}
+.sheet-status{font-size:14px;color:var(--muted);padding:10px 12px;border-radius:8px;background:var(--canvas);border:1px solid var(--rule)}
+
+/* Responsive */
+@media(max-width:1023px) and (min-width:720px){
+  .workspace{grid-template-columns:300px 1px minmax(0,1fr);gap:0 24px;padding:24px 20px 64px}
+  .site-header{padding:0 20px}
+}
+@media(max-width:719px){
+  .site-header{height:68px;padding:0 16px}
+  .brand-hi{display:none}
+  .header-import-label{display:none}
+  .workspace{display:block;padding:20px 20px 104px}
+  .divider{display:none}
+  .detail-title{font-size:30px;line-height:38px}
+  .phrase-body{font-size:18px;line-height:30px}
+  .phrase-row{grid-template-columns:1fr;gap:4px;padding:12px 14px}
+  .active-icon{display:none!important}
+  body[data-pane="list"] .detail-col{display:none}
+  body[data-pane="list"] .mobile-bar{display:block}
+  body[data-pane="detail"] .lib-col{display:none}
+  body[data-pane="detail"] .back-mobile{display:inline-flex}
+  .site-header .btn-record{display:none}
+  dialog.sheet{width:100vw;max-width:100vw;min-height:100dvh;margin:0;border-radius:0;border:none}
+}
+@media(max-width:360px){
+  .workspace{padding:16px 16px 104px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,dialog.sheet{animation:none!important;transition:none!important}
+}
+@media(forced-colors:active){
+  button,.rec-row[aria-current="true"],.phrase-row[aria-current="true"]{border:2px solid ButtonText}
+}
 </style>
 </head>
-<body>
+<body data-pane="list">
 <a href="#main-content" class="skip">Skip to main content</a>
-<header>
-  <a href="#record" class="logo" id="brand-link">
-    <svg aria-hidden="true" width="30" height="34" viewBox="0 0 34 38">
-      <path fill="#953919" d="M8 2Q17 6 26 2L22 11Q38 31 23 35Q17 37 11 35Q-4 31 12 11Z"/>
-      <path d="M9 11h16M10 24v-5m5 9V16m5 10v-8m5 6v-4" stroke="#faf5e9" stroke-width="2.3" stroke-linecap="round"/>
-    </svg>
-    <span>BolPotli</span>
-    <span class="logo-hi" lang="hi">बोलपोटली</span>
-  </a>
-  <nav aria-label="Main navigation">
-    <button type="button" id="nav-record" data-view="record" aria-current="page">Record</button>
-    <button type="button" id="nav-library" data-view="library">Library</button>
-    <button type="button" id="nav-search" data-view="search">Search</button>
-  </nav>
-  <small id="mode">Checking local server…</small>
+
+<header class="site-header">
+  <div class="header-inner">
+    <button type="button" class="brand" id="brand-home" aria-label="BolPotli home">
+      <svg aria-hidden="true" width="30" height="30" viewBox="0 0 34 38">
+        <path fill="currentColor" style="color:var(--accent)" d="M8 2Q17 6 26 2L22 11Q38 31 23 35Q17 37 11 35Q-4 31 12 11Z"/>
+        <path d="M9 11h16M10 24v-5m5 9V16m5 10v-8m5 6v-4" stroke="#FAF9F6" stroke-width="2.3" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-en">BolPotli</span>
+      <span class="brand-hi" lang="hi">बोलपोटली</span>
+    </button>
+
+    <div class="header-actions">
+      <button type="button" class="btn-icon" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle theme"></button>
+      <button type="button" class="btn-ghost" id="header-import-btn" aria-label="Import audio">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span class="header-import-label">Import audio</span>
+      </button>
+      <button type="button" class="btn-record" id="header-record-btn">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        <span>Record</span>
+      </button>
+    </div>
+  </div>
 </header>
 
-<main id="main-content" tabindex="-1">
-  <div id="status" role="status" aria-live="polite" aria-atomic="true">Ask before recording anyone. Record a voice, save it privately, or explore the labelled sample memories.</div>
+<main id="main-content" class="workspace" tabindex="-1">
+  <!-- Live region for screen readers (Day 1 invariant preserved) -->
+  <div id="status" role="status" aria-live="polite" aria-atomic="true" class="sr-only">BolPotli ready.</div>
 
-  <!-- VIEW 1: RECORD (Day 1 preserved + Save to Archive) -->
-  <section id="view-record">
-    <div class="tag">Keep the way they say it</div>
-    <h1 id="h-record">Whose voice would you like to keep?</h1>
-    <p>Record a family recipe, a skill, a story, or a note. Jump back to the original voice from any phrase.</p>
-    <div class="btn-row" style="margin:14px 0 20px">
-      <button type="button" id="open-sample-btn">Try saved sample · Aloo chokha</button>
-      <button type="button" id="open-story-btn">Try saved sample · Train journey</button>
+  <!-- LEFT: Library column (348px) -->
+  <aside class="lib-col" aria-label="Recordings library">
+    <div class="lib-head">
+      <h2>Recordings</h2>
+      <span class="lib-count" id="lib-count">0</span>
+    </div>
+    <div class="search-wrap">
+      <svg class="search-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <label for="lib-search" class="sr-only">Search recordings</label>
+      <input type="search" id="lib-search" placeholder="Name, phrase or title">
+    </div>
+    <div id="personal-list" class="rec-list"></div>
+    <div id="empty-lib" class="empty-lib" hidden>
+      <p>Record your first voice note.</p>
+      <button type="button" class="btn-outline" id="empty-import-btn">Import audio</button>
     </div>
 
-    <div class="grid-2">
-      <article class="panel" aria-labelledby="lefthead">
-        <div class="row">
-          <h2 id="lefthead">1. Capture a voice</h2>
-          <span aria-hidden="true" id="clock">0:00</span>
+    <div id="examples-group">
+      <div class="list-group-label">Examples</div>
+      <div id="examples-list" class="rec-list"></div>
+    </div>
+  </aside>
+
+  <div class="divider" aria-hidden="true"></div>
+
+  <!-- RIGHT: Reading pane -->
+  <section class="detail-col" aria-live="off">
+    <button type="button" class="back-mobile" id="mobile-back-btn">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>All recordings</span>
+    </button>
+
+    <div class="detail-meta-row">
+      <span id="detail-meta"></span>
+      <span id="detail-sample-pill" class="sample-pill" hidden>Sample</span>
+    </div>
+
+    <div class="detail-title-row">
+      <h1 id="detail-title" class="detail-title">Aloo chokha</h1>
+      <div class="menu-wrap">
+        <button type="button" class="btn-icon" id="actions-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Recording actions">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+        </button>
+        <div class="menu-pop" id="actions-menu" role="menu" hidden>
+          <button type="button" role="menuitem" id="act-edit">Edit details</button>
+          <button type="button" role="menuitem" id="act-organise">Make recipe</button>
+          <button type="button" role="menuitem" id="act-dl-audio" hidden>Download original</button>
+          <button type="button" role="menuitem" id="act-dl-text">Download text</button>
+          <button type="button" role="menuitem" id="act-delete" class="btn-danger" hidden>Delete</button>
         </div>
-        <small id="hint">Record up to 25 seconds. Press the same button again to stop. A screen reader warning plays at 20 seconds.</small>
-        <button type="button" id="rec" class="btn-record" aria-describedby="hint">Start recording</button>
-        <label for="file">Or choose a short recording
-          <input type="file" id="file" accept="audio/*" aria-describedby="filehint">
-        </label>
-        <small id="filehint">WAV, MP3, WebM, Ogg, AAC or M4A. Maximum 30 seconds and 6 MiB.</small>
+      </div>
+    </div>
 
-        <div class="stack" id="clip" hidden>
-          <audio controls id="player" aria-label="Original recording"></audio>
-          <a id="save" class="download" download>Download original audio</a>
-          <label class="check"><input type="checkbox" id="consent"> <span>I have permission to send this clip to Sarvam for transcription.</span></label>
-          <button type="button" id="send" class="btn-primary" disabled>Transcribe with Saaras</button>
-          <small>Sending uses API credits. You can also save locally or type notes without sending the audio.</small>
-          <button type="button" id="clear" class="btn-danger">Remove clip and text from page</button>
+    <!-- Real waveform player (hidden when no audio attached) -->
+    <div id="player-block" class="player-block" hidden>
+      <button type="button" class="play-circle" id="play-toggle" aria-label="Play recording">
+        <svg id="play-icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      </button>
+      <div class="wave-area">
+        <div class="wave-canvas-wrap">
+          <canvas id="wave-canvas" width="600" height="68" aria-hidden="true"></canvas>
+          <label for="seek-range" class="sr-only">Seek recording</label>
+          <input type="range" id="seek-range" min="0" max="100" step="0.1" value="0">
         </div>
-      </article>
-
-      <article class="panel panel-accent" aria-labelledby="righthead">
-        <h2 id="righthead">2. Listen back &amp; save</h2>
-        <p class="note" id="intro">After transcription, select a phrase to play from that point in the original recording.</p>
-        <div id="rows"></div>
-
-        <label for="meta-title">Title</label>
-        <input type="text" id="meta-title" placeholder="e.g. Mum's winter pickle">
-
-        <div class="grid-2" style="gap:12px">
-          <div>
-            <label for="meta-speaker">Speaker name (optional)</label>
-            <input type="text" id="meta-speaker" placeholder="e.g. Maa">
-          </div>
-          <div>
-            <label for="meta-kind">Kind</label>
-            <select id="meta-kind">
-              <option value="recipe">Recipe</option>
-              <option value="skill">Skill</option>
-              <option value="story">Story</option>
-              <option value="phrase">Family phrase</option>
-              <option value="message">Message</option>
-              <option value="sound">Everyday sound</option>
-              <option value="plain" selected>Plain memory</option>
-            </select>
-          </div>
+        <div class="wave-times">
+          <span class="elapsed" id="time-elapsed">0:00</span>
+          <button type="button" class="speed-btn" id="speed-btn" aria-label="Playback speed">1×</button>
+          <span id="time-total">0:00</span>
         </div>
-
-        <label for="text">Transcript or personal notes</label>
-        <textarea id="text" dir="auto" placeholder="Your words go here."></textarea>
-        <small>Check names and quantities. Original audio stays untouched when you edit text.</small>
-
-        <div class="btn-row">
-          <button type="button" id="save-archive" class="btn-primary">Save to private library</button>
-          <button type="button" id="export">Download text</button>
-        </div>
-      </article>
-    </div>
-  </section>
-
-  <!-- VIEW 2: LIBRARY -->
-  <section id="view-library" hidden>
-    <div class="row">
-      <div>
-        <div class="tag">Your private archive</div>
-        <h1 id="h-library">All recordings</h1>
       </div>
-      <div class="btn-row">
-        <select id="lib-filter" aria-label="Filter by memory kind" style="width:auto">
-          <option value="">All kinds</option>
-          <option value="recipe">Recipes</option>
-          <option value="skill">Skills</option>
-          <option value="story">Stories</option>
-          <option value="plain">Plain</option>
-        </select>
-        <button type="button" id="lib-refresh">Refresh</button>
-      </div>
+      <audio controls id="detail-audio" class="sr-only" aria-label="Original recording"></audio>
     </div>
-    <div class="panel" style="margin-top:16px">
-      <div id="library-list"></div>
+    <p id="text-example-note" class="text-example-note" hidden>Text example — record or import audio to hear the real waveform.</p>
+
+    <!-- Underlined view switcher -->
+    <div class="view-tabs" role="tablist" aria-label="Memory views">
+      <button type="button" role="tab" class="tab-btn" id="tab-transcript" aria-selected="true">Transcript</button>
+      <button type="button" role="tab" class="tab-btn" id="tab-recipe" aria-selected="false" hidden>Recipe</button>
     </div>
-  </section>
 
-  <!-- VIEW 3: SEARCH -->
-  <section id="view-search" hidden>
-    <div class="tag">Find the voice</div>
-    <h1 id="h-search">Ask about a saved recording</h1>
-    <p>Try English or Hindi — e.g. <em>"When does the chilli go in?"</em>, <em>"mustard oil"</em>, or <em>"How much salt?"</em> (tests honest abstention).</p>
-    <div class="panel" style="margin-top:16px">
-      <form id="search-form" class="stack">
-        <label for="search-input">Search question or phrase</label>
-        <div class="btn-row">
-          <input type="search" id="search-input" placeholder="e.g. chilli, oil, salt, ट्रेन..." style="flex:1;min-width:220px">
-          <button type="submit" class="btn-primary">Search</button>
-        </div>
-      </form>
-      <div id="search-summary" class="note"></div>
-      <div id="search-results"></div>
-    </div>
-  </section>
+    <button type="button" class="btn-outline follow-playback-btn" id="follow-btn" hidden>Follow playback</button>
 
-  <!-- VIEW 4: MEMORY DETAIL -->
-  <section id="view-detail" hidden>
-    <div class="row" style="margin-bottom:12px">
-      <button type="button" id="detail-back">← Back to library</button>
-      <div class="btn-row">
-        <button type="button" id="detail-cook-btn" class="btn-primary" hidden>Open Cook mode</button>
-        <button type="button" id="detail-export-btn">Export bundle</button>
-        <button type="button" id="detail-delete-btn" class="btn-danger" hidden>Delete</button>
-      </div>
-    </div>
-    <div id="detail-badges" class="btn-row" style="margin-bottom:8px"></div>
-    <h1 id="detail-title">Memory</h1>
-    <p id="detail-meta" class="note"></p>
-
-    <div class="grid-2" style="margin-top:18px">
-      <div class="stack">
-        <article class="panel" aria-labelledby="d-audio-h">
-          <h2 id="d-audio-h">Original voice</h2>
-          <audio controls id="detail-player" aria-label="Saved original recording" hidden></audio>
-          <p id="detail-no-audio" class="note" hidden>No audio file attached to this text/sample memory.</p>
-          <div class="btn-row">
-            <label for="detail-kind-select" style="display:inline-flex;align-items:center;gap:8px">Kind
-              <select id="detail-kind-select" style="width:auto">
-                <option value="recipe">Recipe</option>
-                <option value="skill">Skill</option>
-                <option value="story">Story</option>
-                <option value="plain">Plain memory</option>
-              </select>
-            </label>
-            <button type="button" id="detail-organise-btn" class="btn-primary">Organise steps</button>
-          </div>
-        </article>
-
-        <article class="panel" aria-labelledby="d-tr-h">
-          <h2 id="d-tr-h">Transcript (revision <span id="detail-rev">1</span>)</h2>
-          <div id="detail-phrases" class="stack"></div>
-          <label for="detail-edit-text">Correct transcript (creates a new revision)</label>
-          <textarea id="detail-edit-text" dir="auto"></textarea>
-          <button type="button" id="detail-save-tr-btn">Save edited transcript</button>
-        </article>
-      </div>
-
-      <div class="stack">
-        <article class="panel panel-accent" aria-labelledby="d-struct-h">
-          <h2 id="d-struct-h">Structured view</h2>
-          <div id="detail-structured" class="stack"></div>
-        </article>
-
-        <article class="panel" aria-labelledby="d-fu-h">
-          <h2 id="d-fu-h">Follow-up questions</h2>
-          <div id="detail-followups" class="stack"></div>
-          <label for="fu-input">Ask one optional follow-up</label>
-          <div class="btn-row">
-            <input type="text" id="fu-input" placeholder="e.g. How much salt goes in?" style="flex:1;min-width:180px">
-            <button type="button" id="fu-add-btn">Save question</button>
-          </div>
-        </article>
-
-        <article class="panel" id="detail-share-panel" aria-labelledby="d-share-h">
-          <h2 id="d-share-h">Read-only family invitation</h2>
-          <small>Listeners can play and read this memory only. Revoking immediately invalidates the link.</small>
-          <div class="btn-row">
-            <input type="text" id="grant-label" placeholder="Recipient label (e.g. Sister)" style="flex:1;min-width:160px">
-            <button type="button" id="grant-create-btn">Create invite</button>
-          </div>
-          <div id="detail-grants" class="stack"></div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- VIEW 5: COOK MODE -->
-  <section id="view-cook" hidden>
-    <div class="row" style="margin-bottom:14px">
-      <button type="button" id="cook-exit">← Exit Cook mode</button>
-      <div class="btn-row">
-        <button type="button" data-rate="0.75">0.75×</button>
-        <button type="button" data-rate="1" class="btn-primary">1×</button>
-        <button type="button" data-rate="1.25">1.25×</button>
-      </div>
-    </div>
-    <article class="panel panel-accent" style="max-width:740px;margin:auto">
-      <div class="tag" id="cook-counter">Step 1 of 1</div>
-      <h1 id="cook-title">Cook mode</h1>
-      <p id="cook-text" class="cook-step" dir="auto"></p>
-      <audio controls id="cook-player" aria-label="Original recording for current step" hidden></audio>
-      <div class="btn-row">
-        <button type="button" id="cook-hear-btn" class="btn-primary">Hear original step</button>
-        <button type="button" id="cook-prev-btn">Previous</button>
-        <button type="button" id="cook-next-btn">Next</button>
-      </div>
-    </article>
+    <div id="content-area" class="phrase-list"></div>
+    <div id="asides-area"></div>
+    <div id="search-empty-area" class="followup-card" hidden></div>
   </section>
 </main>
 
-<footer style="padding:18px 0 36px;border-top:1px solid var(--hairline);color:var(--quiet);font-size:15px">
-  <div class="row">
-    <span>BolPotli · बोलपोटली — Open-source (MIT, code only)</span>
-    <span id="usage-line">Local-first · No paid calls on page load</span>
+<!-- Mobile bottom Record bar -->
+<div class="mobile-bar">
+  <button type="button" class="btn-record" id="mobile-record-btn">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+    <span>Record</span>
+  </button>
+</div>
+
+<!-- Hidden import file input -->
+<input type="file" id="import-file" accept="audio/*" hidden>
+
+<!-- Focused Record / Review Sheet -->
+<dialog id="record-sheet" class="sheet" aria-labelledby="sheet-title">
+  <div class="sheet-head">
+    <h2 id="sheet-title">Record a voice</h2>
+    <button type="button" class="btn-icon" id="sheet-close" aria-label="Close recorder">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
   </div>
-</footer>
+  <div class="sheet-body">
+    <p id="sheet-context" style="margin:0;color:var(--muted);font-size:15px">Ask before recording someone. Up to 25 seconds.</p>
+    <div class="sheet-status" id="sheet-status">Ready when you are.</div>
+
+    <!-- Capture controls -->
+    <div id="rec-stage-capture" style="display:grid;gap:12px">
+      <div class="rec-timer" id="rec-timer" aria-hidden="true">0:00</div>
+      <div class="meter" aria-hidden="true"><div class="meter-fill" id="meter-fill"></div></div>
+      <button type="button" class="btn-start-big" id="rec-start-btn">Start recording</button>
+      <button type="button" class="btn-stop" id="rec-stop-btn" hidden>Stop recording</button>
+      <button type="button" class="btn-outline" id="sheet-import-btn">Import audio (up to 30s, 6 MiB)</button>
+    </div>
+
+    <!-- Review controls -->
+    <div id="rec-stage-review" style="display:grid;gap:12px" hidden>
+      <audio controls id="review-audio" style="width:100%" aria-label="Recorded clip preview"></audio>
+      <label class="check"><input type="checkbox" id="consent-check"> <span>Send this recording to Sarvam for transcription? (Requires API key)</span></label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button type="button" class="btn-dark" id="review-save-btn">Save on this device</button>
+        <button type="button" class="btn-record" id="review-transcribe-btn" disabled>Send &amp; transcribe</button>
+      </div>
+      <div id="review-transcript-wrap" hidden style="display:grid;gap:6px">
+        <label for="review-transcript-text" style="font-size:14px;color:var(--muted)">Transcript (editable)</label>
+        <textarea id="review-transcript-text" dir="auto"></textarea>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- Edit Details Sheet -->
+<dialog id="edit-sheet" class="sheet" aria-labelledby="edit-title">
+  <div class="sheet-head">
+    <h2 id="edit-title">Edit details</h2>
+    <button type="button" class="btn-icon" id="edit-close" aria-label="Close editor">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="sheet-body">
+    <label for="ed-title">Title</label>
+    <input type="text" id="ed-title">
+    <label for="ed-speaker">Speaker</label>
+    <input type="text" id="ed-speaker">
+    <label for="ed-kind">Kind</label>
+    <select id="ed-kind">
+      <option value="recipe">Recipe</option>
+      <option value="skill">Skill</option>
+      <option value="story">Story</option>
+      <option value="message">Message</option>
+      <option value="plain">Plain memory</option>
+    </select>
+    <label for="text">Transcript</label>
+    <textarea id="text" dir="auto" placeholder="Original spoken words."></textarea>
+    <button type="button" class="btn-dark" id="ed-save-btn">Save changes</button>
+  </div>
+</dialog>
 
 <script>
 const $=id=>document.getElementById(id)
-const statusMsg=s=>{$('status').textContent=s}
 const HDR={'X-BolPotli':'1'}
 const HDR_JSON={'Content-Type':'application/json','X-BolPotli':'1'}
-const ext={'audio/wav':'wav','audio/x-wav':'wav','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/webm':'webm','audio/mpeg':'mp3','audio/ogg':'ogg','audio/aac':'aac'}
+const announce=msg=>{$('status').textContent=msg}
 
-let configured=false,recorder,stream,blob,url,timer,elapsed=0,parts=[],live=false,working=false,waiting=false
-let lastWords=[],lastLang='',currentMemory=null,cookSteps=[],cookIdx=0
+let apiConfigured=false
+let allMemories=[]
+let currentMemory=null
+let activeTab='transcript'
+let activePhraseIndex=0
+let activeHighlight=null // {start_s, end_s}
+let waveformPeaks=null
+let decodedDuration=0
+let playbackRates=[0.75,1,1.25]
+let rateIdx=1
+let autoFollow=true
 
-function fmtTime(ms){
-  if(typeof ms!=='number'||!Number.isFinite(ms))return '—'
-  const s=Math.max(0,ms/1000)
-  return s.toFixed(1)+'s'
-}
-function showView(name){
-  for(const v of ['record','library','search','detail','cook']){
-    $('view-'+v).hidden=(v!==name)
-    const nav=$('nav-'+v)
-    if(nav){if(v===name)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current')}
-  }
-  const h=document.querySelector('#view-'+name+' h1')
-  if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true})}
-  if(name==='library')loadLibrary()
-}
-function stopAllAudio(){
-  for(const id of ['player','detail-player','cook-player']){
-    const el=$(id);if(el&&!el.paused)el.pause()
-  }
+// Recorder state
+let recStream=null,mediaRec=null,recChunks=[],recTimer=null,recElapsed=0
+let recActive=false,recRequesting=false,recStoppedOnce=false,recClosedEarly=false
+let audioCtx=null,analyser=null,meterRaf=null
+let pendingBlob=null,pendingUrl=null,pendingTranscript='',pendingWords=[],pendingLang=''
+let followupTargetId=null // if recording an answer to a follow-up
+
+const extMap={'audio/wav':'wav','audio/x-wav':'wav','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/webm':'webm','audio/mpeg':'mp3','audio/ogg':'ogg','audio/aac':'aac'}
+
+// Known English glosses for the fictional Aloo chokha sample only (original Hindi always shown)
+const DEMO_GLOSS={
+  'पहले आलू उबालकर मैश कर लो।':'Boil and mash the potatoes.',
+  'फिर थोड़ा सरसों का तेल डालना।':'Add a little mustard oil.',
+  'हरी मिर्च आखिर में डालना।':'Add green chillies at the end.',
 }
 
-for(const btn of document.querySelectorAll('nav button')){
-  btn.onclick=()=>showView(btn.dataset.view)
+function fmtSec(sec){
+  if(typeof sec!=='number'||!Number.isFinite(sec)||sec<0)return '0:00'
+  const t=Math.floor(sec),m=Math.floor(t/60),s=t%60
+  return m+':'+String(s).padStart(2,'0')
 }
-$('brand-link').onclick=e=>{e.preventDefault();showView('record')}
-$('open-sample-btn').onclick=()=>openMemory('sample_aloo_chokha')
-$('open-story-btn').onclick=()=>openMemory('sample_patna_train')
-$('detail-back').onclick=()=>showView('library')
-$('cook-exit').onclick=()=>showView('detail')
+function fmtMs(ms){return typeof ms==='number'?fmtSec(ms/1000):'—'}
 
-// Server mode check (never triggers paid API calls)
-fetch('/mode').then(r=>r.json()).then(j=>{
-  configured=!!j.configured
-  $('mode').textContent=configured?'Local · key configured':'Local · offline mode'
-  sync()
-}).catch(()=>{$('mode').textContent='Offline · start server.py'})
-
-function sync(){
-  $('rec').disabled=waiting||working||!!blob
-  $('file').disabled=waiting||working||live||!!blob
-  $('send').disabled=!configured||!blob||working||!$('consent').checked
-  $('clear').disabled=working
-  $('consent').disabled=working
-  $('clip').hidden=!blob
+// ---------- Theme ----------
+function renderThemeIcon(){
+  const root=document.documentElement
+  const dark=root.getAttribute('data-theme')==='dark'||(!root.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme:dark)').matches)
+  const btn=$('theme-toggle');btn.replaceChildren()
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('width','20');svg.setAttribute('height','20');svg.setAttribute('viewBox','0 0 24 24')
+  svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2')
+  svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true')
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path')
+  p.setAttribute('d',dark?'M12 3v1m0 16v1m9-9h-1M4 12H3m15.36 6.36l-.7-.7M6.34 6.34l-.7-.7m12.72 0l-.7.7M6.34 17.66l-.7.7M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z':'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z')
+  svg.append(p);btn.append(svg)
 }
-function closeMic(){clearInterval(timer);if(stream)stream.getTracks().forEach(x=>x.stop());stream=null}
-function take(b){
-  if(!b.size){statusMsg('The clip is empty. Try again or choose a file.');sync();return}
-  blob=b;url=URL.createObjectURL(b);$('player').src=url
-  const kind=(b.type||'').split(';')[0]
-  $('save').href=url;$('save').download='BolPotli.'+(ext[kind]||'audio')
-  sync();statusMsg('Clip ready. Download the original, transcribe it, or save it to your private library.')
-  $('save').focus()
+const savedTheme=localStorage.getItem('bolpotli-theme')
+if(savedTheme==='dark'||savedTheme==='light')document.documentElement.setAttribute('data-theme',savedTheme)
+renderThemeIcon()
+$('theme-toggle').onclick=()=>{
+  const cur=document.documentElement.getAttribute('data-theme')
+  const isDark=cur==='dark'||(!cur&&matchMedia('(prefers-color-scheme:dark)').matches)
+  const next=isDark?'light':'dark'
+  document.documentElement.setAttribute('data-theme',next)
+  localStorage.setItem('bolpotli-theme',next)
+  renderThemeIcon();drawWaveform()
 }
-$('file').onchange=()=>{const f=$('file').files[0];if(f)take(f)}
-$('consent').onchange=sync
 
-$('rec').onclick=async()=>{
-  if(live){if(recorder.state!=='inactive')recorder.stop();return}
-  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){
-    statusMsg('Recording unavailable. Choose an audio file or type your words.');return
-  }
-  stopAllAudio()
-  waiting=true;sync();statusMsg('Waiting for microphone permission.')
+// ---------- Init & Library ----------
+fetch('/mode').then(r=>r.json()).then(j=>{apiConfigured=!!j.configured}).catch(()=>{apiConfigured=false})
+
+async function loadLibrary(selectId=null){
   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:true})
-    const type=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(x=>MediaRecorder.isTypeSupported(x))
-    recorder=new MediaRecorder(stream,type?{mimeType:type}:{})
-    parts=[];let failed=false
-    recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data)}
-    recorder.onerror=()=>{failed=true;closeMic();statusMsg('Recording interrupted. Check any partial audio before retrying.')}
-    recorder.onstop=()=>{
-      live=false;closeMic();$('rec').textContent='Start recording'
-      const b=new Blob(parts,{type:recorder.mimeType||parts[0]?.type||'audio/webm'});parts=[];take(b)
-      if(failed)statusMsg('Interrupted. A partial recording may be available. Listen and download before retrying.')
-    }
-    recorder.start(1000);live=true;waiting=false;sync();$('rec').textContent='Stop recording';$('rec').focus()
-    statusMsg('Recording started. Press Stop recording when finished.')
-    const start=performance.now();let warned=false
-    timer=setInterval(()=>{
-      elapsed=Math.floor((performance.now()-start)/1000)
-      $('clock').textContent='0:'+String(elapsed).padStart(2,'0')
-      if(elapsed>=20&&!warned){statusMsg('About five seconds left.');warned=true}
-      if(elapsed>=25&&recorder.state==='recording')recorder.stop()
-    },200)
-  }catch{
-    closeMic();waiting=false;live=false;sync()
-    statusMsg('Microphone unavailable. Check permission or choose an audio file.')
-    $('file').focus()
-  }
-}
-
-$('send').onclick=async()=>{
-  if(!configured||working||!blob||!$('consent').checked)return
-  const kind=(blob.type||'').split(';')[0]
-  if(!ext[kind]||blob.size>6291456||(Number.isFinite($('player').duration)&&$('player').duration>30)){
-    statusMsg('Use a supported clip up to 30 seconds and 6 MiB.');return
-  }
-  if($('text').value.trim()&&!confirm('Replace your notes with the transcript? Download them first if needed.'))return
-  working=true;sync();$('text').readOnly=true;statusMsg('Sending audio to Sarvam. Your local copy is still available.')
-  const ctrl=new AbortController(),limit=setTimeout(()=>ctrl.abort(),42000)
-  try{
-    const r=await fetch('/transcribe',{method:'POST',headers:{'Content-Type':kind,'X-BolPotli':'1'},body:blob,signal:ctrl.signal})
+    const r=await fetch('/v1/memories')
     const j=await r.json()
-    if(!r.ok){statusMsg(j.error||'Request failed. Keep the original.');return}
-    if(!j.transcript?.trim()){statusMsg('No speech found. Check playback or type your notes.');return}
-    $('text').value=j.transcript;$('text').lang=j.language||'';lastLang=j.language||''
-    $('rows').replaceChildren()
-    lastWords=[]
-    for(const row of (j.rows||[])){
-      if(Number.isFinite($('player').duration)&&row.start>= $('player').duration)continue
-      const btn=document.createElement('button');btn.type='button'
-      btn.textContent='Play from '+row.start.toFixed(1)+' seconds · '
-      const span=document.createElement('span');span.lang=lastLang;span.textContent=row.text;btn.append(span)
-      btn.onclick=async()=>{stopAllAudio();try{$('player').currentTime=Math.max(0,row.start-.18);await $('player').play()}catch{statusMsg('Could not seek. Play the original above.')}}
-      $('rows').append(btn)
-      lastWords.push({text:row.text,start:row.start,end:row.end})
-    }
-    const n=$('rows').children.length
-    $('intro').textContent=n?'Play from any phrase. Use the original audio controls to pause.':'Word timing unavailable. Play the full original above.'
-    statusMsg('Transcript ready. '+n+' playback links. Review and save to your library.')
-    ;($('rows').firstElementChild||$('text')).focus()
-  }catch{
-    statusMsg('Network or timeout error. Keep the original. A retry may use more credits.')
-  }finally{
-    clearTimeout(limit);working=false;$('text').readOnly=false;sync()
+    allMemories=j.memories||[]
+  }catch{allMemories=[]}
+  renderLibrary()
+  if(selectId){await openMemory(selectId,false)}
+  else if(!currentMemory){
+    const first=allMemories.find(m=>!m.is_sample)||allMemories.find(m=>m.id==='sample_aloo_chokha')||allMemories[0]
+    if(first)await openMemory(first.id,false)
   }
 }
 
-$('save-archive').onclick=async()=>{
-  const title=$('meta-title').value.trim()||'Untitled memory'
-  const speaker=$('meta-speaker').value.trim()||'Unnamed speaker'
-  const kind=$('meta-kind').value
-  const transcript=$('text').value.trim()
-  if(!blob&&!transcript){statusMsg('Record audio, choose a file, or write notes before saving.');return}
-  working=true;sync();statusMsg('Saving privately to your local library…')
-  try{
-    const r=await fetch('/v1/memories',{
-      method:'POST',headers:HDR_JSON,
-      body:JSON.stringify({title,speaker_label:speaker,kind,language:lastLang,transcript_text:transcript,words:lastWords})
-    })
-    const mem=await r.json()
-    if(!r.ok){statusMsg(mem.error||'Could not save memory.');return}
-    if(blob){
-      const mime=(blob.type||'audio/webm').split(';')[0]
-      const durMs=Number.isFinite($('player').duration)?Math.round($('player').duration*1000):0
-      const ar=await fetch('/v1/memories/'+mem.id+'/audio',{
-        method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1','X-Duration-Ms':String(durMs)},body:blob
-      })
-      if(!ar.ok){const ej=await ar.json();statusMsg('Saved text, but audio failed: '+(ej.error||'unknown'));return}
-    }
-    if(transcript){
-      await fetch('/v1/memories/'+mem.id+'/organise',{method:'POST',headers:HDR_JSON,body:JSON.stringify({kind,use_live_llm:false})})
-    }
-    statusMsg('Saved to your private library.')
-    openMemory(mem.id)
-  }catch{statusMsg('Save failed. Keep your local copy.')}
-  finally{working=false;sync()}
+function makeRecRow(m){
+  const btn=document.createElement('button')
+  btn.type='button';btn.className='rec-row'
+  btn.setAttribute('aria-current',currentMemory&&currentMemory.id===m.id?'true':'false')
+  const top=document.createElement('div');top.className='rec-row-top'
+  const title=document.createElement('span');title.className='rec-row-title';title.textContent=m.title
+  const dur=document.createElement('span');dur.className='rec-row-dur';dur.textContent=m.has_audio?'Audio':'Text'
+  top.append(title,dur)
+  const meta=document.createElement('div');meta.className='rec-row-meta'
+  meta.textContent=[m.speaker_label,m.approx_date].filter(Boolean).join(' · ')
+  btn.append(top,meta)
+  btn.onclick=()=>openMemory(m.id,true)
+  return btn
 }
 
-$('clear').onclick=()=>{
-  if(!confirm('Remove audio and notes from this page? Download or save first to keep them.'))return
-  $('player').pause();$('player').removeAttribute('src');$('player').load()
-  if(url)URL.revokeObjectURL(url)
-  blob=url=recorder=null;lastWords=[];lastLang=''
-  $('save').removeAttribute('href');$('rows').replaceChildren()
-  $('intro').textContent='Ready for a new recording.'
-  $('text').value='';$('file').value='';$('text').lang='';$('consent').checked=false;$('clock').textContent='0:00'
-  sync();statusMsg('Removed from this page.');$('rec').focus()
+function renderLibrary(filterText=''){
+  const q=filterText.trim().toLowerCase()
+  const filtered=q?allMemories.filter(m=>(m.title+' '+m.speaker_label+' '+(m.transcript_preview||'')).toLowerCase().includes(q)):allMemories
+  const personal=filtered.filter(m=>!m.is_sample)
+  const examples=filtered.filter(m=>m.is_sample)
+  $('lib-count').textContent=String(allMemories.filter(m=>!m.is_sample).length)
+
+  const pBox=$('personal-list');pBox.replaceChildren()
+  personal.forEach(m=>pBox.append(makeRecRow(m)))
+  $('empty-lib').hidden=(personal.length>0||Boolean(q))
+
+  const eBox=$('examples-list');eBox.replaceChildren()
+  examples.forEach(m=>eBox.append(makeRecRow(m)))
+  $('examples-group').hidden=(examples.length===0)
 }
 
-$('export').onclick=()=>{
-  if(!$('text').value.trim()){statusMsg('Enter text or transcribe a clip first.');$('text').focus();return}
-  const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([$('text').value],{type:'text/plain;charset=utf-8'}))
-  a.download='BolPotli.txt';document.body.append(a);a.click();a.remove()
-  setTimeout(()=>URL.revokeObjectURL(a.href),10000)
-}
-
-// ---------- LIBRARY ----------
-$('lib-refresh').onclick=loadLibrary
-$('lib-filter').onchange=loadLibrary
-async function loadLibrary(){
-  const kind=$('lib-filter').value
-  const url='/v1/memories'+(kind?'?kind='+encodeURIComponent(kind):'')
-  const r=await fetch(url)
-  const j=await r.json()
-  const box=$('library-list');box.replaceChildren()
-  const list=j.memories||[]
-  if(!list.length){
-    const p=document.createElement('p');p.className='note';p.textContent='No recordings yet. Record a memory or clear filters.'
-    box.append(p);return
-  }
-  for(const m of list){
-    const row=document.createElement('div');row.className='list-item'
-    const top=document.createElement('div');top.className='row'
-    const btn=document.createElement('button');btn.type='button';btn.textContent=m.title
-    btn.onclick=()=>openMemory(m.id)
-    const badges=document.createElement('div');badges.className='btn-row'
-    if(m.is_sample){const s=document.createElement('span');s.className='pill pill-sample';s.textContent='Saved sample';badges.append(s)}
-    const kp=document.createElement('span');kp.className='pill';kp.textContent=m.kind;badges.append(kp)
-    top.append(btn,badges)
-    const meta=document.createElement('small');meta.textContent=m.speaker_label+' · '+(m.has_audio?'Audio saved':'Text/sample')+(m.approx_date?' · '+m.approx_date:'')
-    row.append(top,meta)
-    if(m.transcript_preview){const prev=document.createElement('p');prev.dir='auto';prev.textContent=m.transcript_preview;row.append(prev)}
-    box.append(row)
+$('lib-search').oninput=e=>{
+  const val=e.target.value
+  renderLibrary(val)
+  const hasMatch=allMemories.some(m=>(m.title+' '+m.speaker_label+' '+(m.transcript_preview||'')).toLowerCase().includes(val.trim().toLowerCase()))
+  $('search-empty-area').hidden=(!val.trim()||hasMatch)
+  if(val.trim()&&!hasMatch){
+    $('search-empty-area').replaceChildren()
+    const p=document.createElement('p');p.style.margin='0';p.textContent="I couldn't find that in your recordings."
+    $('search-empty-area').append(p)
   }
 }
 
-// ---------- SEARCH ----------
-$('search-form').onsubmit=async e=>{
-  e.preventDefault()
-  const q=$('search-input').value.trim()
-  const r=await fetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q})})
-  const j=await r.json()
-  $('search-summary').textContent=j.message||''
-  const box=$('search-results');box.replaceChildren()
-  if(j.status==='absent'){
-    const p=document.createElement('p');p.className='note';p.textContent=j.suggested_followup||'No supported answer found.'
-    box.append(p);return
-  }
-  for(const m of (j.matches||[])){
-    const card=document.createElement('div');card.className='step-card'
-    const head=document.createElement('div');head.className='row'
-    const strong=document.createElement('strong');strong.textContent=m.title+' — '+m.speaker_label
-    const pill=document.createElement('span');pill.className='pill';pill.textContent=m.is_sample?'Saved sample':m.kind
-    head.append(strong,pill)
-    const ex=document.createElement('p');ex.dir='auto';ex.lang=m.language;ex.textContent=m.excerpt
-    const open=document.createElement('button');open.type='button'
-    open.textContent=(m.window?.available?'Hear at '+fmtTime(m.window.start_ms)+' · ':'Open memory · ')+m.title
-    open.onclick=()=>openMemory(m.memory_id,m.window?.available?m.window.start_ms:null)
-    card.append(head,ex,open);box.append(card)
-  }
-}
+$('brand-home').onclick=()=>{document.body.setAttribute('data-pane','list');$('lib-search').value='';renderLibrary()}
+$('mobile-back-btn').onclick=()=>{document.body.setAttribute('data-pane','list')}
 
-// ---------- MEMORY DETAIL ----------
-async function openMemory(id,seekMs=null){
+// ---------- Open Memory ----------
+async function openMemory(id,switchPane=false){
   const r=await fetch('/v1/memories/'+encodeURIComponent(id))
-  if(!r.ok){statusMsg('Memory unavailable.');return}
+  if(!r.ok){announce('Could not open recording.');return}
   currentMemory=await r.json()
-  renderDetail(seekMs)
-  showView('detail')
+  activePhraseIndex=0
+  activeHighlight=null
+  waveformPeaks=null
+  decodedDuration=0
+  $('search-empty-area').hidden=true
+  renderLibrary($('lib-search').value)
+  renderDetail()
+  if(switchPane)document.body.setAttribute('data-pane','detail')
 }
 
-function seekDetail(ms){
-  const p=$('detail-player')
-  if(!currentMemory?.asset||ms===null||typeof ms!=='number'){statusMsg('Exact audio position unavailable for this phrase.');return}
-  stopAllAudio()
-  try{p.currentTime=Math.max(0,(ms-180)/1000);p.play().catch(()=>statusMsg('Press Play on the audio player above.'))}
-  catch{statusMsg('Could not seek audio.')}
-}
-
-function renderDetail(seekMs=null){
-  const m=currentMemory
+function renderDetail(){
+  const m=currentMemory;if(!m)return
   $('detail-title').textContent=m.title
-  $('detail-meta').textContent=m.speaker_label+' · Revision '+m.revision+(m.approx_date?' · '+m.approx_date:'')
-  $('detail-rev').textContent=String(m.revision)
-  $('detail-kind-select').value=m.kind
-  $('detail-delete-btn').hidden=!!m.is_sample
-  $('detail-share-panel').hidden=!!m.is_sample
+  const langLabel=m.language==='hi-IN'?'Hindi':(m.language==='en-IN'?'English':(m.language||''))
+  $('detail-meta').textContent=[m.speaker_label,langLabel,m.approx_date].filter(Boolean).join(' · ')
+  $('detail-sample-pill').hidden=!m.is_sample
 
-  const badges=$('detail-badges');badges.replaceChildren()
-  if(m.is_sample){const b=document.createElement('span');b.className='pill pill-sample';b.textContent='Saved fictional sample — no API credits used';badges.append(b)}
-  const kb=document.createElement('span');kb.className='pill';kb.textContent=m.kind;badges.append(kb)
+  // Actions menu availability
+  $('act-dl-audio').hidden=!m.asset
+  $('act-delete').hidden=!!m.is_sample
+  $('act-organise').hidden=!(m.transcript&&m.transcript.text)
 
-  const p=$('detail-player')
+  // Audio player
+  const audio=$('detail-audio')
   if(m.asset){
-    p.hidden=false;$('detail-no-audio').hidden=true
-    p.src='/v1/assets/'+encodeURIComponent(m.asset.id)+'/play'
-    if(seekMs!==null){p.onloadedmetadata=()=>{seekDetail(seekMs);p.onloadedmetadata=null}}
+    $('player-block').hidden=false
+    $('text-example-note').hidden=true
+    const src='/v1/assets/'+encodeURIComponent(m.asset.id)+'/play'
+    if(audio.getAttribute('src')!==src){
+      audio.src=src
+      loadWaveform(src)
+    }
+    $('time-total').textContent=m.asset.duration_ms?fmtMs(m.asset.duration_ms):'0:00'
   }else{
-    p.hidden=true;p.removeAttribute('src');$('detail-no-audio').hidden=false
+    $('player-block').hidden=true
+    audio.pause();audio.removeAttribute('src')
+    $('text-example-note').hidden=false
   }
 
-  // Phrases
-  const phBox=$('detail-phrases');phBox.replaceChildren()
+  // Tabs
+  const hasSteps=(m.derivative?.data?.steps?.length>0)&&m.kind==='recipe'
+  $('tab-recipe').hidden=!hasSteps
+  if(!hasSteps&&activeTab==='recipe')activeTab='transcript'
+  if(hasSteps&&m.is_sample&&m.id==='sample_aloo_chokha')activeTab='recipe'
+  updateTabs()
+  renderContent()
+}
+
+function updateTabs(){
+  $('tab-transcript').setAttribute('aria-selected',activeTab==='transcript'?'true':'false')
+  $('tab-recipe').setAttribute('aria-selected',activeTab==='recipe'?'true':'false')
+}
+$('tab-transcript').onclick=()=>{activeTab='transcript';updateTabs();renderContent()}
+$('tab-recipe').onclick=()=>{activeTab='recipe';updateTabs();renderContent()}
+
+function createWaveIcon(){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('width','16');svg.setAttribute('height','16');svg.setAttribute('viewBox','0 0 24 24')
+  svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2.2')
+  svg.setAttribute('stroke-linecap','round');svg.setAttribute('aria-hidden','true')
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path')
+  p.setAttribute('d','M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2')
+  svg.append(p);return svg
+}
+
+function renderContent(){
+  const m=currentMemory;const box=$('content-area');box.replaceChildren()
+  const asidesBox=$('asides-area');asidesBox.replaceChildren()
+  if(!m)return
+
   const phrases=m.transcript?.phrases||[]
-  for(const ph of phrases){
-    const btn=document.createElement('button');btn.type='button'
-    const label=ph.start_ms!==null?('Play · '+fmtTime(ph.start_ms)+' — '):'Excerpt — '
-    btn.textContent=label
-    const sp=document.createElement('span');sp.dir='auto';sp.lang=m.language;sp.textContent=ph.text;btn.append(sp)
-    btn.onclick=()=>seekDetail(ph.start_ms)
-    phBox.append(btn)
-  }
-  $('detail-edit-text').value=m.transcript?.text||''
+  const steps=m.derivative?.data?.steps||[]
+  const openQs=m.derivative?.data?.open_questions||[]
+  const fus=m.followups||[]
 
-  // Structured view
-  const sBox=$('detail-structured');sBox.replaceChildren()
-  const d=m.derivative?.data
-  cookSteps=(d?.steps||[])
-  $('detail-cook-btn').hidden=(cookSteps.length===0)
-  if(d){
-    if(m.derivative.stale){
-      const warn=document.createElement('small');warn.style.color='var(--record)';warn.textContent='Transcript changed — click Organise steps to refresh this draft.'
-      sBox.append(warn)
-    }
-    if(d.ingredients?.length){
-      const ih=document.createElement('h3');ih.textContent='Ingredients (spoken wording)'
-      sBox.append(ih)
-      const ul=document.createElement('ul')
-      for(const ing of d.ingredients){
-        const li=document.createElement('li')
-        li.textContent=ing.name+' — '+(ing.amount_spoken?ing.amount_spoken:'Amount not mentioned')
-        ul.append(li)
+  if(activeTab==='recipe'&&steps.length){
+    steps.forEach((st,i)=>{
+      const row=document.createElement('div');row.className='phrase-row'
+      const isActive=(i===activePhraseIndex)
+      row.setAttribute('aria-current',isActive?'true':'false')
+      const ts=document.createElement('button');ts.type='button';ts.className='ts-btn'
+      ts.textContent=st.start_ms!==null?fmtMs(st.start_ms):('0:0'+i)
+      ts.setAttribute('aria-label','Play step '+(i+1))
+      ts.onclick=()=>{selectLine(i,st.start_ms,st.end_ms)}
+      const body=document.createElement('div');body.className='phrase-body'
+      const gloss=DEMO_GLOSS[st.instruction]
+      if(gloss){
+        const strong=document.createElement('strong');strong.textContent=gloss
+        const sub=document.createElement('span');sub.className='phrase-sub';sub.lang=m.language||'hi-IN';sub.textContent=st.instruction
+        body.append(strong,sub)
+      }else{
+        const t=document.createElement('span');t.dir='auto';t.lang=m.language||'';t.textContent=st.instruction
+        body.append(t)
       }
-      sBox.append(ul)
-    }
-    if(d.steps?.length){
-      const sh=document.createElement('h3');sh.textContent='Steps'
-      sBox.append(sh)
-      d.steps.forEach((st,i)=>{
-        const card=document.createElement('div');card.className='step-card'
-        const t=document.createElement('p');t.dir='auto';t.textContent=(i+1)+'. '+st.instruction
-        card.append(t)
-        if(st.flags?.length){const f=document.createElement('small');f.textContent='Preserved: '+st.flags.join(', ');card.append(f)}
-        if(m.asset&&st.start_ms!==null){
-          const hb=document.createElement('button');hb.type='button';hb.textContent='Hear original · Step '+(i+1)
-          hb.onclick=()=>seekDetail(st.start_ms);card.append(hb)
-        }
-        sBox.append(card)
-      })
-    }
-    if(d.asides?.length){
-      const ah=document.createElement('h3');ah.textContent='Personal asides (kept separate)'
-      sBox.append(ah)
-      for(const a of d.asides){
-        const card=document.createElement('div');card.className='aside-card';card.dir='auto';card.textContent=a.text;sBox.append(card)
+      const ic=document.createElement('span');ic.className='active-icon';ic.append(createWaveIcon())
+      row.append(ts,body,ic)
+      row.onclick=e=>{if(e.target!==ts)selectLine(i,st.start_ms,st.end_ms)}
+      box.append(row)
+
+      // Inline follow-up card right below the step it relates to
+      const matchingOpen=openQs.find(q=>q.step_id===st.id)
+      const matchingFu=fus.find(f=>f.field_name===matchingOpen?.field)
+      if(matchingOpen&&(!matchingFu||matchingFu.status!=='skipped')){
+        box.append(buildFollowupCard(m,matchingOpen,matchingFu))
       }
-    }
-    if(d.open_questions?.length){
-      const qh=document.createElement('h3');qh.textContent='Not mentioned in recording'
-      sBox.append(qh)
-      for(const oq of d.open_questions){
-        const card=document.createElement('div');card.className='aside-card'
-        card.textContent=oq.field+': '+(oq.prompt_en||oq.reason)
-        const ab=document.createElement('button');ab.type='button';ab.textContent='Add as follow-up'
-        ab.style.marginTop='8px'
-        ab.onclick=async()=>{
-          await fetch('/v1/memories/'+m.id+'/followups',{method:'POST',headers:HDR_JSON,body:JSON.stringify({field_name:oq.field,question_text:oq.prompt_en||oq.prompt_hi||oq.field,language:m.language||'en-IN'})})
-          openMemory(m.id)
-        }
-        card.append(document.createElement('br'),ab);sBox.append(card)
-      }
-    }
+    })
   }else{
-    const p=document.createElement('p');p.className='note';p.textContent='Click "Organise steps" to draft an evidence-linked view from the transcript.'
-    sBox.append(p)
+    phrases.forEach((p,i)=>{
+      const row=document.createElement('div');row.className='phrase-row'
+      row.setAttribute('aria-current',i===activePhraseIndex?'true':'false')
+      const ts=document.createElement('button');ts.type='button';ts.className='ts-btn'
+      ts.textContent=p.start_ms!==null?fmtMs(p.start_ms):'—'
+      ts.onclick=()=>selectLine(i,p.start_ms,p.end_ms)
+      const body=document.createElement('div');body.className='phrase-body';body.dir='auto';body.lang=m.language||'';body.textContent=p.text
+      const ic=document.createElement('span');ic.className='active-icon';ic.append(createWaveIcon())
+      row.append(ts,body,ic);box.append(row)
+    })
   }
 
-  // Followups
-  const fuBox=$('detail-followups');fuBox.replaceChildren()
-  for(const fu of (m.followups||[])){
-    const card=document.createElement('div');card.className='aside-card stack'
-    const q=document.createElement('strong');q.textContent=fu.question_text
-    const st=document.createElement('small');st.textContent='Status: '+fu.status+(fu.answer_text?' — '+fu.answer_text:'')
-    card.append(q,st)
-    if(fu.status==='open'){
-      const inp=document.createElement('input');inp.type='text';inp.placeholder='Type separate answer (preserves original)'
-      const ab=document.createElement('button');ab.type='button';ab.textContent='Save answer'
-      ab.onclick=async()=>{
-        if(!inp.value.trim())return
-        await fetch('/v1/followups/'+fu.id+'/answer',{method:'POST',headers:HDR_JSON,body:JSON.stringify({answer_text:inp.value.trim()})})
-        statusMsg('Follow-up saved as a separate entry.');openMemory(m.id)
-      }
-      card.append(inp,ab)
-    }
-    fuBox.append(card)
-  }
-
-  // Grants
-  const gBox=$('detail-grants');gBox.replaceChildren()
-  for(const g of (m.grants||[])){
-    const row=document.createElement('div');row.className='row'
-    const lbl=document.createElement('small');lbl.textContent=g.recipient_label+' · '+(g.revoked_at?'Revoked':'Active')
-    row.append(lbl)
-    if(!g.revoked_at){
-      const rb=document.createElement('button');rb.type='button';rb.textContent='Revoke'
-      rb.onclick=async()=>{await fetch('/v1/grants/'+g.id,{method:'DELETE',headers:HDR});statusMsg('Invitation revoked.');openMemory(m.id)}
-      row.append(rb)
-    }
-    gBox.append(row)
-  }
-}
-
-$('detail-organise-btn').onclick=async()=>{
-  if(!currentMemory)return
-  const kind=$('detail-kind-select').value
-  const r=await fetch('/v1/memories/'+currentMemory.id+'/organise',{method:'POST',headers:HDR_JSON,body:JSON.stringify({kind,use_live_llm:configured&&!currentMemory.is_sample})})
-  if(!r.ok){statusMsg('Could not organise.');return}
-  currentMemory=await r.json();renderDetail();statusMsg('Draft updated from transcript.')
-}
-$('detail-save-tr-btn').onclick=async()=>{
-  if(!currentMemory)return
-  const r=await fetch('/v1/memories/'+currentMemory.id+'/transcript',{
-    method:'PATCH',headers:HDR_JSON,body:JSON.stringify({text:$('detail-edit-text').value,expected_revision:currentMemory.revision})
+  // Personal asides kept separate
+  const asides=m.derivative?.data?.asides||[]
+  asides.forEach(a=>{
+    const d=document.createElement('div');d.className='aside-note';d.lang=m.language||'';d.dir='auto'
+    d.textContent='Aside: '+a.text
+    asidesBox.append(d)
   })
-  const j=await r.json()
-  if(!r.ok){statusMsg(j.error||'Could not save edit.');return}
-  currentMemory=j;renderDetail();statusMsg('Saved as revision '+j.revision+'. Original audio untouched.')
 }
-$('fu-add-btn').onclick=async()=>{
-  if(!currentMemory||!$('fu-input').value.trim())return
-  await fetch('/v1/memories/'+currentMemory.id+'/followups',{method:'POST',headers:HDR_JSON,body:JSON.stringify({question_text:$('fu-input').value.trim()})})
-  $('fu-input').value='';openMemory(currentMemory.id)
+
+function buildFollowupCard(m,openQ,savedFu){
+  const card=document.createElement('div');card.className='followup-card'
+  const eye=document.createElement('div');eye.className='fu-eyebrow'
+  eye.textContent='One detail to ask '+m.speaker_label
+  const hi=document.createElement('p');hi.className='fu-hi';hi.lang='hi';hi.textContent=openQ.prompt_hi||openQ.field
+  const en=document.createElement('p');en.className='fu-en';en.textContent=openQ.prompt_en||''
+  card.append(eye,hi,en)
+
+  if(savedFu&&savedFu.status==='answered'){
+    const ans=document.createElement('div');ans.className='fu-answer-box'
+    ans.textContent='Clarification saved: '+savedFu.answer_text
+    if(savedFu.answer_memory_id){
+      const ob=document.createElement('button');ob.type='button';ob.className='btn-outline';ob.textContent='Open answer'
+      ob.onclick=()=>openMemory(savedFu.answer_memory_id,true)
+      ans.append(ob)
+    }
+    card.append(ans)
+    return card
+  }
+
+  const actions=document.createElement('div');actions.className='fu-actions'
+  const recBtn=document.createElement('button');recBtn.type='button';recBtn.className='btn-dark'
+  recBtn.textContent='Record answer'
+  recBtn.onclick=async()=>{
+    let fid=savedFu?.id
+    if(!fid){
+      const cr=await fetch('/v1/memories/'+m.id+'/followups',{
+        method:'POST',headers:HDR_JSON,
+        body:JSON.stringify({field_name:openQ.field,question_text:openQ.prompt_hi||openQ.prompt_en,language:m.language||'hi-IN'})
+      })
+      const created=await cr.json();fid=created.id
+    }
+    openRecordSheet(fid,'Answering: '+(openQ.prompt_hi||openQ.prompt_en))
+  }
+  const skipBtn=document.createElement('button');skipBtn.type='button';skipBtn.className='btn-ghost'
+  skipBtn.style.color='var(--muted)';skipBtn.textContent='Skip'
+  skipBtn.onclick=async()=>{
+    let fid=savedFu?.id
+    if(!fid){
+      const cr=await fetch('/v1/memories/'+m.id+'/followups',{
+        method:'POST',headers:HDR_JSON,
+        body:JSON.stringify({field_name:openQ.field,question_text:openQ.prompt_hi||openQ.prompt_en,language:m.language||'hi-IN'})
+      })
+      const created=await cr.json();fid=created.id
+    }
+    await fetch('/v1/followups/'+fid+'/skip',{method:'POST',headers:HDR})
+    announce('Follow-up skipped.')
+    openMemory(m.id,false)
+  }
+  actions.append(recBtn,skipBtn);card.append(actions)
+  return card
 }
-$('grant-create-btn').onclick=async()=>{
+
+function selectLine(index,startMs,endMs){
+  activePhraseIndex=index
+  if(typeof startMs==='number'&&typeof endMs==='number'&&endMs>startMs){
+    activeHighlight={start_s:Math.max(0,(startMs-180)/1000),end_s:(endMs+250)/1000}
+  }else{activeHighlight=null}
+  renderContent();drawWaveform()
+  const audio=$('detail-audio')
+  if(currentMemory?.asset&&typeof startMs==='number'){
+    audio.currentTime=Math.max(0,(startMs-180)/1000)
+    audio.play().catch(()=>announce('Press Play to hear audio.'))
+  }
+}
+
+// ---------- Real Web Audio Waveform ----------
+async function loadWaveform(src){
+  const seek=$('seek-range')
+  seek.classList.remove('plain-seek')
+  try{
+    const res=await fetch(src)
+    const buf=await res.arrayBuffer()
+    const ctx=new (window.AudioContext||window.webkitAudioContext)()
+    const audioBuf=await ctx.decodeAudioData(buf)
+    decodedDuration=audioBuf.duration
+    const raw=audioBuf.getChannelData(0)
+    const buckets=68
+    const step=Math.max(1,Math.floor(raw.length/buckets))
+    waveformPeaks=[]
+    for(let i=0;i<buckets;i++){
+      let max=0
+      for(let j=0;j<step;j++){
+        const v=Math.abs(raw[i*step+j]||0)
+        if(v>max)max=v
+      }
+      waveformPeaks.push(Math.max(0.08,max))
+    }
+    ctx.close().catch(()=>{})
+    drawWaveform()
+  }catch{
+    waveformPeaks=null
+    seek.classList.add('plain-seek')
+    const c=$('wave-canvas');c.getContext('2d').clearRect(0,0,c.width,c.height)
+  }
+}
+
+function drawWaveform(){
+  if(!waveformPeaks)return
+  const canvas=$('wave-canvas')
+  const rect=canvas.getBoundingClientRect()
+  const dpr=window.devicePixelRatio||1
+  const w=Math.max(180,Math.floor(rect.width||520))
+  const h=68
+  canvas.width=w*dpr;canvas.height=h*dpr
+  const ctx=canvas.getContext('2d')
+  ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h)
+
+  const cs=getComputedStyle(document.documentElement)
+  const accent=cs.getPropertyValue('--accent').trim()||'#AB3F1D'
+  const rest=cs.getPropertyValue('--wave-rest').trim()||'#C9C7BE'
+  const dur=$('detail-audio').duration||decodedDuration||1
+  const cur=$('detail-audio').currentTime||0
+
+  const n=waveformPeaks.length
+  const gap=4
+  const barW=Math.max(2,(w-gap*(n-1))/n)
+  for(let i=0;i<n;i++){
+    const t=(i/n)*dur
+    const inHighlight=activeHighlight&&t>=activeHighlight.start_s&&t<=activeHighlight.end_s
+    const played=t<=cur&&!activeHighlight
+    ctx.fillStyle=(inHighlight||played)?accent:rest
+    const bh=Math.max(6,waveformPeaks[i]*(h-8))
+    const x=i*(barW+gap),y=(h-bh)/2
+    ctx.beginPath()
+    if(ctx.roundRect)ctx.roundRect(x,y,barW,bh,barW/2)
+    else ctx.rect(x,y,barW,bh)
+    ctx.fill()
+  }
+}
+window.addEventListener('resize',()=>drawWaveform())
+
+// Audio events
+const dAudio=$('detail-audio')
+$('play-toggle').onclick=()=>{
+  if(dAudio.paused)dAudio.play().catch(()=>{})
+  else dAudio.pause()
+}
+dAudio.onplay=()=>{
+  $('play-toggle').setAttribute('aria-label','Pause recording')
+  $('play-icon').replaceChildren()
+  const r1=document.createElementNS('http://www.w3.org/2000/svg','rect')
+  r1.setAttribute('x','6');r1.setAttribute('y','4');r1.setAttribute('width','4');r1.setAttribute('height','16')
+  const r2=document.createElementNS('http://www.w3.org/2000/svg','rect')
+  r2.setAttribute('x','14');r2.setAttribute('y','4');r2.setAttribute('width','4');r2.setAttribute('height','16')
+  $('play-icon').append(r1,r2)
+}
+dAudio.onpause=()=>{
+  $('play-toggle').setAttribute('aria-label','Play recording')
+  $('play-icon').replaceChildren()
+  const p=document.createElementNS('http://www.w3.org/2000/svg','polygon')
+  p.setAttribute('points','6 4 20 12 6 20 6 4')
+  $('play-icon').append(p)
+}
+dAudio.onloadedmetadata=()=>{
+  $('seek-range').max=String(dAudio.duration||100)
+  $('time-total').textContent=fmtSec(dAudio.duration)
+  drawWaveform()
+}
+dAudio.ontimeupdate=()=>{
+  $('time-elapsed').textContent=fmtSec(dAudio.currentTime)
+  $('seek-range').value=String(dAudio.currentTime)
+  drawWaveform()
+}
+$('seek-range').oninput=e=>{
+  const t=parseFloat(e.target.value)
+  if(Number.isFinite(t))dAudio.currentTime=t
+}
+$('speed-btn').onclick=()=>{
+  rateIdx=(rateIdx+1)%playbackRates.length
+  const r=playbackRates[rateIdx]
+  dAudio.playbackRate=r;$('speed-btn').textContent=r+'×'
+}
+
+// ---------- Actions menu ----------
+$('actions-menu-btn').onclick=e=>{
+  e.stopPropagation()
+  const open=$('actions-menu').hidden
+  $('actions-menu').hidden=!open
+  $('actions-menu-btn').setAttribute('aria-expanded',open?'true':'false')
+}
+document.addEventListener('click',()=>{$('actions-menu').hidden=true;$('actions-menu-btn').setAttribute('aria-expanded','false')})
+$('act-edit').onclick=()=>{
   if(!currentMemory)return
-  const r=await fetch('/v1/memories/'+currentMemory.id+'/grants',{method:'POST',headers:HDR_JSON,body:JSON.stringify({recipient_label:$('grant-label').value||'Family listener'})})
-  const j=await r.json()
-  if(!r.ok){statusMsg(j.error||'Could not create invitation.');return}
-  $('grant-label').value='';statusMsg('Invite created (token: '+j.token+'). Share only with your intended listener.');openMemory(currentMemory.id)
+  $('ed-title').value=currentMemory.title
+  $('ed-speaker').value=currentMemory.speaker_label
+  $('ed-kind').value=currentMemory.kind
+  $('text').value=currentMemory.transcript?.text||''
+  $('edit-sheet').showModal()
 }
-$('detail-export-btn').onclick=async()=>{
+$('edit-close').onclick=()=>$('edit-sheet').close()
+$('ed-save-btn').onclick=async()=>{
   if(!currentMemory)return
-  const r=await fetch('/v1/memories/'+currentMemory.id+'/export')
-  const j=await r.json()
+  await fetch('/v1/memories/'+currentMemory.id,{
+    method:'PATCH',headers:HDR_JSON,
+    body:JSON.stringify({title:$('ed-title').value,speaker_label:$('ed-speaker').value,kind:$('ed-kind').value})
+  })
+  if($('text').value.trim()&&$('text').value.trim()!==(currentMemory.transcript?.text||'').trim()){
+    await fetch('/v1/memories/'+currentMemory.id+'/transcript',{
+      method:'PATCH',headers:HDR_JSON,body:JSON.stringify({text:$('text').value,expected_revision:currentMemory.revision})
+    })
+  }
+  $('edit-sheet').close();announce('Details updated.');loadLibrary(currentMemory.id)
+}
+$('act-organise').onclick=async()=>{
+  if(!currentMemory)return
+  await fetch('/v1/memories/'+currentMemory.id+'/organise',{method:'POST',headers:HDR_JSON,body:JSON.stringify({kind:'recipe',use_live_llm:apiConfigured&&!currentMemory.is_sample})})
+  announce('Recipe updated.');openMemory(currentMemory.id,false)
+}
+$('act-dl-audio').onclick=()=>{
+  if(!currentMemory?.asset)return
+  const a=document.createElement('a');a.href='/v1/assets/'+currentMemory.asset.id+'/play';a.download=currentMemory.title+'.audio'
+  document.body.append(a);a.click();a.remove()
+}
+$('act-dl-text').onclick=()=>{
+  if(!currentMemory?.transcript?.text)return
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:'application/json'}))
-  a.download=currentMemory.id+'-export.json';document.body.append(a);a.click();a.remove()
-  setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+  a.href=URL.createObjectURL(new Blob([currentMemory.transcript.text],{type:'text/plain;charset=utf-8'}))
+  a.download=currentMemory.title+'.txt';document.body.append(a);a.click();a.remove()
 }
-$('detail-delete-btn').onclick=async()=>{
+$('act-delete').onclick=async()=>{
   if(!currentMemory||currentMemory.is_sample)return
   if(!confirm('Delete "'+currentMemory.title+'" and its audio permanently?'))return
-  const r=await fetch('/v1/memories/'+currentMemory.id,{method:'DELETE',headers:HDR})
-  if(!r.ok){statusMsg('Could not delete.');return}
-  currentMemory=null;statusMsg('Memory deleted.');showView('library')
+  await fetch('/v1/memories/'+currentMemory.id,{method:'DELETE',headers:HDR})
+  currentMemory=null;announce('Recording deleted.');loadLibrary()
 }
 
-// ---------- COOK MODE ----------
-$('detail-cook-btn').onclick=()=>{
-  if(!cookSteps.length)return
-  cookIdx=0
-  const cp=$('cook-player')
-  if(currentMemory?.asset){cp.hidden=false;cp.src='/v1/assets/'+currentMemory.asset.id+'/play'}else{cp.hidden=true}
-  renderCook();showView('cook')
+// ---------- Record / Import Sheet ----------
+function openRecordSheet(followupId=null,contextText='Ask before recording someone. Up to 25 seconds.'){
+  followupTargetId=followupId
+  pendingBlob=null;pendingTranscript='';pendingWords=[];pendingLang=''
+  recClosedEarly=false;recStoppedOnce=false
+  $('sheet-title').textContent=followupId?'Record follow-up answer':'Record a voice'
+  $('sheet-context').textContent=contextText
+  $('sheet-status').textContent='Ready when you are.'
+  $('rec-stage-capture').hidden=false;$('rec-stage-review').hidden=true
+  $('rec-start-btn').hidden=false;$('rec-stop-btn').hidden=true
+  $('rec-timer').textContent='0:00';$('meter-fill').style.width='0%'
+  $('consent-check').checked=false;$('review-transcribe-btn').disabled=true
+  $('review-transcript-wrap').hidden=true;$('review-transcript-text').value=''
+  $('record-sheet').showModal()
 }
-function renderCook(){
-  const st=cookSteps[cookIdx]
-  $('cook-counter').textContent='Step '+(cookIdx+1)+' of '+cookSteps.length
-  $('cook-title').textContent=currentMemory?.title||'Cook mode'
-  $('cook-text').textContent=st?.instruction||''
-  $('cook-prev-btn').disabled=cookIdx===0
-  $('cook-next-btn').disabled=cookIdx>=cookSteps.length-1
-  $('cook-hear-btn').disabled=!(currentMemory?.asset&&st?.start_ms!==null)
+$('header-record-btn').onclick=()=>openRecordSheet()
+$('mobile-record-btn').onclick=()=>openRecordSheet()
+$('header-import-btn').onclick=()=>$('import-file').click()
+$('empty-import-btn').onclick=()=>$('import-file').click()
+$('sheet-import-btn').onclick=()=>$('import-file').click()
+
+$('import-file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return
+  if(!followupTargetId&&!$('record-sheet').open)openRecordSheet()
+  takeRecordedBlob(f)
+  e.target.value=''
 }
-$('cook-prev-btn').onclick=()=>{if(cookIdx>0){cookIdx--;renderCook()}}
-$('cook-next-btn').onclick=()=>{if(cookIdx<cookSteps.length-1){cookIdx++;renderCook()}}
-$('cook-hear-btn').onclick=()=>{
-  const st=cookSteps[cookIdx];const cp=$('cook-player')
-  if(currentMemory?.asset&&st?.start_ms!==null){stopAllAudio();cp.currentTime=Math.max(0,(st.start_ms-180)/1000);cp.play().catch(()=>{})}
+
+function cleanupStream(){
+  clearInterval(recTimer);cancelAnimationFrame(meterRaf)
+  if(recStream){recStream.getTracks().forEach(t=>t.stop());recStream=null}
+  if(audioCtx){audioCtx.close().catch(()=>{});audioCtx=null}
+  recActive=false
 }
-for(const b of document.querySelectorAll('[data-rate]')){
-  b.onclick=()=>{
-    $('cook-player').playbackRate=parseFloat(b.dataset.rate)
-    for(const o of document.querySelectorAll('[data-rate]'))o.classList.remove('btn-primary')
-    b.classList.add('btn-primary')
+$('sheet-close').onclick=()=>{
+  if(recActive){if(!confirm('Stop recording and close?'))return;recStoppedOnce=true;mediaRec?.stop()}
+  recClosedEarly=true;cleanupStream()
+  $('record-sheet').close()
+}
+
+function takeRecordedBlob(b){
+  pendingBlob=b
+  if(pendingUrl)URL.revokeObjectURL(pendingUrl)
+  pendingUrl=URL.createObjectURL(b)
+  $('review-audio').src=pendingUrl
+  $('rec-stage-capture').hidden=true;$('rec-stage-review').hidden=false
+  $('sheet-status').textContent='Clip ready. Play, save on this device, or send for transcription.'
+  $('review-transcribe-btn').disabled=!apiConfigured||!$('consent-check').checked
+}
+
+$('rec-start-btn').onclick=async()=>{
+  if(recRequesting||recActive)return
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){
+    $('sheet-status').textContent='Recording unavailable here. Use Import audio instead.';return
+  }
+  recRequesting=true;$('rec-start-btn').disabled=true
+  $('sheet-status').textContent='Waiting for microphone permission.'
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:true})
+    if(recClosedEarly){s.getTracks().forEach(t=>t.stop());return}
+    recStream=s
+    const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t))
+    mediaRec=new MediaRecorder(recStream,mime?{mimeType:mime}:{})
+    recChunks=[];recStoppedOnce=false
+    mediaRec.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)}
+    mediaRec.onstop=()=>{
+      cleanupStream()
+      const b=new Blob(recChunks,{type:mediaRec.mimeType||'audio/webm'});recChunks=[]
+      if(!recClosedEarly)takeRecordedBlob(b)
+      announce('Recording stopped.')
+    }
+    // Real input level meter
+    try{
+      audioCtx=new (window.AudioContext||window.webkitAudioContext)()
+      const src=audioCtx.createMediaStreamSource(recStream)
+      analyser=audioCtx.createAnalyser();analyser.fftSize=256
+      src.connect(analyser)
+      const data=new Uint8Array(analyser.frequencyBinCount)
+      const tick=()=>{
+        if(!recActive)return
+        analyser.getByteTimeDomainData(data)
+        let peak=0;for(let i=0;i<data.length;i++){const v=Math.abs(data[i]-128)/128;if(v>peak)peak=v}
+        $('meter-fill').style.width=Math.min(100,Math.round(peak*220))+'%'
+        meterRaf=requestAnimationFrame(tick)
+      }
+      tick()
+    }catch{}
+
+    mediaRec.start(1000);recActive=true;recRequesting=false;$('rec-start-btn').disabled=false
+    $('rec-start-btn').hidden=true;$('rec-stop-btn').hidden=false
+    $('sheet-status').textContent='Recording started. Press Stop when finished.'
+    announce('Recording started.')
+    const t0=performance.now();let warned=false
+    recTimer=setInterval(()=>{
+      recElapsed=Math.floor((performance.now()-t0)/1000)
+      $('rec-timer').textContent='0:'+String(recElapsed).padStart(2,'0')
+      if(recElapsed>=20&&!warned){warned=true;announce('Five seconds remaining.')}
+      if(recElapsed>=25&&!recStoppedOnce){recStoppedOnce=true;mediaRec.stop()}
+    },200)
+  }catch{
+    cleanupStream();recRequesting=false;$('rec-start-btn').disabled=false
+    $('sheet-status').textContent='Microphone permission denied. Try again or import audio.'
+  }
+}
+$('rec-stop-btn').onclick=()=>{
+  if(recStoppedOnce||!mediaRec)return
+  recStoppedOnce=true;mediaRec.stop()
+}
+
+$('consent-check').onchange=()=>{
+  $('review-transcribe-btn').disabled=!apiConfigured||!$('consent-check').checked||!pendingBlob
+}
+$('review-transcribe-btn').onclick=async()=>{
+  if(!apiConfigured||!pendingBlob||!$('consent-check').checked)return
+  const kind=(pendingBlob.type||'audio/webm').split(';')[0]
+  if(!extMap[kind]){ $('sheet-status').textContent='Unsupported audio format.';return }
+  $('review-transcribe-btn').disabled=true
+  $('sheet-status').textContent='Transcribing with Sarvam Saaras…'
+  try{
+    const r=await fetch('/transcribe',{method:'POST',headers:{'Content-Type':kind,'X-BolPotli':'1'},body:pendingBlob})
+    const j=await r.json()
+    if(!r.ok){$('sheet-status').textContent=j.error||'Transcription failed. You can still save the original.';return}
+    pendingTranscript=j.transcript||'';pendingLang=j.language||'';pendingWords=j.rows||[]
+    $('review-transcript-text').value=pendingTranscript
+    $('review-transcript-wrap').hidden=false
+    $('sheet-status').textContent='Transcript ready. Review and save on this device.'
+  }catch{
+    $('sheet-status').textContent='Network error. Keep the original and save locally.'
+  }finally{
+    $('review-transcribe-btn').disabled=!apiConfigured||!$('consent-check').checked
   }
 }
 
-window.addEventListener('pagehide',closeMic)
-window.addEventListener('beforeunload',e=>{if(blob||live||$('text').value){e.preventDefault();e.returnValue=''}})
+$('review-save-btn').onclick=async()=>{
+  if(!pendingBlob)return
+  $('review-save-btn').disabled=true
+  const nowStr=new Date().toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+  const title=followupTargetId?'Follow-up answer · '+nowStr:'Voice note · '+nowStr
+  const trText=($('review-transcript-text').value||pendingTranscript||'').trim()
+  try{
+    const mr=await fetch('/v1/memories',{
+      method:'POST',headers:HDR_JSON,
+      body:JSON.stringify({title,speaker_label:currentMemory?.speaker_label||'Unnamed speaker',kind:'plain',language:pendingLang,transcript_text:trText,words:pendingWords})
+    })
+    const mem=await mr.json()
+    const mime=(pendingBlob.type||'audio/webm').split(';')[0]
+    await fetch('/v1/memories/'+mem.id+'/audio',{method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1'},body:pendingBlob})
+    if(followupTargetId){
+      await fetch('/v1/followups/'+followupTargetId+'/answer',{
+        method:'POST',headers:HDR_JSON,
+        body:JSON.stringify({answer_text:trText||'Voice clarification attached',answer_memory_id:mem.id})
+      })
+      const parentId=currentMemory?.id
+      $('record-sheet').close()
+      announce('Follow-up answer attached. Both recordings preserved.')
+      await loadLibrary(parentId||mem.id)
+    }else{
+      $('record-sheet').close()
+      announce('Saved on this device.')
+      await loadLibrary(mem.id)
+      document.body.setAttribute('data-pane','detail')
+    }
+  }catch{
+    $('sheet-status').textContent="Couldn't save here. Download the recording before leaving."
+  }finally{
+    $('review-save-btn').disabled=false
+  }
+}
+
+// Start
+loadLibrary()
 </script>
 </body>
 </html>

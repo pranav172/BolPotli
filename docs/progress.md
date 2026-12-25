@@ -25,3 +25,11 @@
   - Real screen-reader walkthrough (NVDA / TalkBack / VoiceOver).
 - **API debit observed:** Not yet run live (all tests and evals run offline with zero API spend).
 - **Security note:** Rotate the Sarvam key previously shared in a screenshot before running live calls.
+
+## 2026-12-25 — v0.6.0 · Burnt-Terracotta Interface Rebuild
+
+- **User-visible goal:** Rebuild `index.html` into a quiet, warm split-pane audio library (`#FAF9F6` / `#171816`, burnt-terracotta `#AB3F1D` / `#FFAA86` accent, Georgia serif titles, real Web Audio decoded waveform linked to active transcript/recipe line, focused Record/Review sheet, dark/light theme toggle, inline mustard-oil follow-up card with `Record answer` and `Skip`).
+- **Backend additions:** `POST /v1/followups/{id}/skip`, `answer_followup(..., answer_memory_id=...)` to link separate voice clarifications, and vague-measure follow-up detection for mustard oil in `bolpotli/evidence.py`.
+- **Automated checks:**
+  - `python -m unittest test_day1.py tests/test_domain.py tests/test_http.py -v`: **20 passed, 0 failed** (2.64s).
+  - `python evals/run_eval.py`: **30/30 passed**.
