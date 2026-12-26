@@ -243,6 +243,7 @@ class App(BaseHTTPRequestHandler):
         if not self._check_csrf():
             return self.send(403, {"error": "Open the local page again."})
         path = urllib.parse.urlsplit(self.path).path
+        global SESSION_API_CALLS
 
         # Legacy Day 1 endpoint preserved verbatim
         if path == "/transcribe":
@@ -278,7 +279,6 @@ class App(BaseHTTPRequestHandler):
                 svc_budget._settle_budget(res_id, "ok", 0, estimate_stt_inr(None, conservative=False))
                 svc_budget.put_stt_cache(cache_key, digest, result, owner_id="local", memory_id=None, model="saaras:v4", language="")
                 with CACHE_LOCK:
-                    global SESSION_API_CALLS
                     SESSION_API_CALLS += 1
                     TRANSCRIBE_CACHE[digest] = dict(result)
                     TRANSCRIBE_CACHE.move_to_end(digest)
@@ -357,11 +357,18 @@ class App(BaseHTTPRequestHandler):
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/organise", path)
             if m:
                 body = self._read_json()
+                use_live = bool(body.get("use_live_llm", False))
                 mem = svc.organise_memory(
                     m.group(1),
                     kind=body.get("kind"),
-                    use_live_llm=bool(body.get("use_live_llm", False)),
+                    use_live_llm=use_live,
                 )
+                drv_data = (mem.get("derivative") or {}).get("data") or {}
+                diag = drv_data.get("diagnostics") or {}
+                # Count external Sarvam 105B attempts even if parsing/validation fell back after HTTP 200
+                if use_live and not drv_data.get("cached") and diag.get("http_status") == 200:
+                    with CACHE_LOCK:
+                        SESSION_API_CALLS += 1
                 return self.send(200, mem)
 
             if path == "/v1/search":
@@ -429,6 +436,7 @@ class App(BaseHTTPRequestHandler):
         if not self._check_csrf():
             return self.send(403, {"error": "Open the local page again."})
         path = urllib.parse.urlsplit(self.path).path
+        global SESSION_API_CALLS
         svc = get_service()
         try:
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
@@ -466,6 +474,7 @@ class App(BaseHTTPRequestHandler):
         if not self._check_csrf():
             return self.send(403, {"error": "Open the local page again."})
         path = urllib.parse.urlsplit(self.path).path
+        global SESSION_API_CALLS
         svc = get_service()
         try:
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)

@@ -75,3 +75,22 @@
 - **Search privacy (`index.html`):** Defaults to `include_samples=false` with an explicit **`Include examples`** checkbox.
 - **Tests:** Added `tests/test_audit_regressions.py` and `tests/test_hardening.py`. Updated `.github/workflows/check.yml`.
 - **Playwright:** Not installed in this environment (`playwright_py: False`), so automated browser screenshots & axe-core runs were **not** executed and are reported honestly as pending.
+
+## 2026-12-26 — Live Sarvam 105B Diagnostic Finding (Request ID `20261226_01157d99-d488-4a31-bcb6-b87b3a5d3987`)
+
+- **Observed:** Even with `max_tokens: 2048` and `"reasoning_effort": null` sent to `POST /v2/chat/completions` (`model: "sarvam-105b"`), the live response returned HTTP 200 with `415` prompt tokens, `2,048` completion tokens, **`2,047` reasoning tokens**, `0` visible content characters, `finish_reason: "length"`, and `5,515 ms` latency.
+- **Handling verified:** BolPotli's new `token_budget_exhausted` detector caught the empty response cleanly, preserved full diagnostics & token usage, fell back to locally organised steps without caching the failure, and kept the original recording intact.
+- **Feedback documented:** Saved full report in `docs/sarvam-feedback.md` for hackathon submission.
+
+## 2026-12-26 — Live Sarvam 105B Verified + `ORGANISE v3` Quality Upgrade
+
+- **Live Sarvam 105B verified (`"reasoning_effort": "none"`, `max_tokens: 2048`, `temperature: 0.1`):**
+  - Actual model: `sarvam-105b` · HTTP `200` · `finish_reason: "stop"` · **`reasoning_tokens: 0`** · `842` visible chars · **`969 ms`** latency · **No fallback**.
+- **Output quality upgrades (`ORGANISE v3`):**
+  - Atomic recipe step extraction (allows multiple ordered steps sharing a `source_phrase_ids` entry).
+  - Separate bilingual `instruction_en` + `instruction_hi` fields in the single model request.
+  - Dedicated **Ingredients** section above steps preserving spoken quantities only.
+  - Clean English follow-up questions (mapped Hindi names like `तेल` → `oil`).
+  - Duplicate quote suppression in UI and `"Aside:"` renamed to **`"Personal memory:"`**.
+  - Optional `BOLPOTLI_LLM_MODEL=sarvam-105b-conversations` support.
+  - Cache key bumped to `ORGANISE_v3` / `atomic_bilingual_v1`.

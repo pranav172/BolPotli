@@ -323,6 +323,18 @@ details.examples-box summary::-webkit-details-marker{display:none}
   background:var(--surface);border:1px solid var(--divider);border-radius:14px;
   padding:20px;display:flex;flex-direction:column;gap:10px;
 }
+.inline-banner{
+  padding:12px 14px;border-radius:10px;font-size:15px;font-weight:500;
+  background:var(--followup);color:var(--ink);border:1px solid var(--divider);
+}
+.inline-banner.error{background:var(--selected);color:var(--danger);border-color:var(--danger)}
+.inline-banner.ok{background:var(--selected);color:var(--ink);border-color:var(--accent)}
+dialog.org-dialog{
+  width:min(92vw,440px);border:1px solid var(--divider);border-radius:16px;
+  background:var(--surface);color:var(--ink);padding:24px;
+  box-shadow:0 16px 40px rgba(0,0,0,0.18);
+}
+dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
 
 /* Dedicated Mobile Bottom Navigation Row (never overlays content, hidden during recording) */
 .bottom-nav{
@@ -593,12 +605,16 @@ details.examples-box summary::-webkit-details-marker{display:none}
         </div>
       </div>
 
+      <div id="detail-feedback" class="inline-banner" role="status" aria-live="polite" hidden></div>
+
       <div class="tabs" role="tablist" aria-label="Memory views">
         <button type="button" role="tab" class="tab-btn" id="tab-transcript" aria-selected="true">Transcript</button>
         <button type="button" role="tab" class="tab-btn" id="tab-recipe" aria-selected="false" hidden>Recipe</button>
       </div>
 
+      <div id="detail-ingredients" hidden style="display:flex;flex-direction:column;gap:6px"></div>
       <div id="detail-steps" class="step-list"></div>
+      <div id="detail-asides" style="display:flex;flex-direction:column;gap:8px"></div>
       <div id="detail-followup" class="followup" hidden></div>
 
       <div id="detail-actions" style="display:flex;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--divider)" hidden>
@@ -623,6 +639,10 @@ details.examples-box summary::-webkit-details-marker{display:none}
         <h2 style="margin:0;font-size:18px">Server status</h2>
         <p class="meta-line" id="server-status-line">Checking…</p>
       </div>
+      <details class="usage-card">
+        <summary style="cursor:pointer;font-size:16px;font-weight:600;min-height:36px;display:flex;align-items:center">Developer diagnostics</summary>
+        <p class="meta-line" id="dev-diag-summary" style="margin-top:8px;white-space:pre-line">No organise run yet in this session.</p>
+      </details>
     </section>
   </main>
 
@@ -643,6 +663,17 @@ details.examples-box summary::-webkit-details-marker{display:none}
     </div>
   </nav>
 </div>
+
+<!-- Accessible 3-action Organise dialog -->
+<dialog id="organise-dialog" class="org-dialog" aria-labelledby="org-dialog-title">
+  <h2 id="org-dialog-title" style="margin:0 0 8px;font-family:var(--font-serif);font-weight:400;font-size:1.5rem">Organise steps</h2>
+  <p class="meta-line" style="font-size:15px;margin-bottom:18px">Choose how to structure this recording. Your original audio and transcript are never modified.</p>
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <button type="button" class="btn-primary" id="org-live-btn">Organise with Sarvam 105B</button>
+    <button type="button" class="btn-outline" id="org-local-btn">Organise locally</button>
+    <button type="button" class="btn-outline" id="org-cancel-btn">Cancel</button>
+  </div>
+</dialog>
 
 <script>
 const $=id=>document.getElementById(id)
@@ -876,33 +907,109 @@ for(const b of document.querySelectorAll('.d-speed')){
   }
 }
 
+function setDetailFeedback(msg,kind=''){
+  const el=$('detail-feedback')
+  if(!msg){el.hidden=true;el.textContent='';el.className='inline-banner';return}
+  el.textContent=msg
+  el.className='inline-banner'+(kind?' '+kind:'')
+  el.hidden=false
+}
+
+function syncPlayButton(){
+  const a=$('detail-audio')
+  const playing=Boolean(a&&a.getAttribute('src')&&!a.paused&&!a.ended)
+  setIcon($('detail-play-btn'),playing?'pause':'play')
+  $('detail-play-btn').setAttribute('aria-label',playing?'Pause recording':'Play recording')
+}
+
+function normDup(s){
+  return String(s||'').replace(/[।,.?!;:\s]+/g,' ').trim().toLowerCase()
+}
+
 // Open Sample / Personal detail
 function openSample(ex){
-  currentMem=ex;detailPeaks=null;activeRow=ex.id==='sample_aloo_chokha'?1:0
+  currentMem=Object.assign({},ex,{
+    transcriptRows:ex.rows,
+    recipeSteps:ex.kind==='recipe'?ex.rows:[],
+    ingredients:ex.ingredients||[],
+    asides:[],
+    duration_ms:ex.duration_ms||0,
+  })
+  detailPeaks=null;activeRow=ex.id==='sample_aloo_chokha'?1:0
   activeTab=ex.kind==='recipe'?'recipe':'transcript';fuState='open';fuTargetId=null
+  setDetailFeedback('')
   renderDetail();showView('detail')
 }
-async function openPersonal(id,autoPlay=false){
+async function openPersonal(id,autoPlay=false,preferredTab=null){
   const r=await fetch('/v1/memories/'+encodeURIComponent(id))
-  if(!r.ok){announce('Could not open memory.');return}
+  if(!r.ok){announce('Could not open memory.');setDetailFeedback('Could not load this recording.','error');return}
   const m=await r.json()
   const phrases=m.transcript?.phrases||[]
   const cnt=Math.max(1,phrases.length)
-  const rows=phrases.length?phrases.map((p,i)=>({
+  const trRows=phrases.length?phrases.map((p,i)=>({
     time:typeof p.start_ms==='number'?fmtMs(p.start_ms):'—',
     sec:typeof p.start_ms==='number'?p.start_ms/1000:0,
     hi:p.text,en:'',barStart:Math.floor((i/cnt)*68),barEnd:Math.min(67,Math.floor(((i+1)/cnt)*68)-1),
   })):[{time:'0:00',sec:0,hi:m.transcript?.text||'Audio saved on this device.',en:'',barStart:0,barEnd:67}]
-  const fu=m.followups?.[0]||null
+
+  const dData=m.derivative?.data||null
+  const rawSteps=(dData&&!m.derivative.stale)?(dData.steps||[]):[]
+  const durMs=m.asset?.duration_ms||0
+  const recipeSteps=rawSteps.map((st,i)=>{
+    const sm=(typeof st.start_ms==='number')?st.start_ms:null
+    const em=(typeof st.end_ms==='number')?st.end_ms:null
+    let bs=Math.floor((i/Math.max(1,rawSteps.length))*68)
+    let be=Math.min(67,Math.floor(((i+1)/Math.max(1,rawSteps.length))*68)-1)
+    if(durMs>0&&sm!==null){
+      bs=Math.max(0,Math.min(67,Math.floor((sm/durMs)*68)))
+      be=em!==null?Math.max(bs,Math.min(67,Math.floor((em/durMs)*68))):be
+    }
+    const primary=st.instruction_en||st.instruction||st.quote||''
+    const hiSub=st.instruction_hi||((st.quote&&normDup(st.quote)!==normDup(primary))?st.quote:'')
+    return {
+      time:sm!==null?fmtMs(sm):'—',
+      sec:sm!==null?sm/1000:null,
+      en:primary,
+      hi:(hiSub&&normDup(hiSub)!==normDup(primary))?hiSub:'',
+      warnings:st.semantic_warnings||[],
+      status:st.status||'draft',
+      barStart:bs,barEnd:be,
+    }
+  })
+  const ingredients=(dData&&!m.derivative.stale)?(dData.ingredients||[]):[]
+  const asides=(dData&&!m.derivative.stale)?(dData.asides||[]):[]
+  const openQ=(dData&&!m.derivative.stale)?(dData.open_questions?.[0]||null):null
+  const savedFu=m.followups?.[0]||null
+  let fuObj=null
+  if(savedFu){
+    fuObj={id:savedFu.id,field:savedFu.field_name,hi:savedFu.question_text,en:'',status:savedFu.status}
+    fuState=savedFu.status;fuTargetId=savedFu.id
+  }else if(openQ){
+    fuObj={id:null,field:openQ.field,hi:openQ.prompt_hi||openQ.field,en:openQ.prompt_en||'',status:'open'}
+    fuState='open';fuTargetId=null
+  }else{
+    fuState='open';fuTargetId=null
+  }
+
   currentMem={
     id:m.id,title:m.title,speaker_label:m.speaker_label||'Unnamed speaker',kind:m.kind||'plain',
     language:m.language||'hi-IN',approx_date:m.approx_date||'Saved',is_sample:false,
     audioSrc:m.asset?'/v1/assets/'+encodeURIComponent(m.asset.id)+'/play':null,
-    duration_ms:m.asset?.duration_ms||0,rows,
-    followup:fu?{id:fu.id,field:fu.field_name,hi:fu.question_text,en:'',status:fu.status}:null,
+    duration_ms:durMs,
+    transcriptRows:trRows,
+    recipeSteps,
+    ingredients,
+    asides,
+    rows:trRows,
+    derivativeMeta:m.derivative||null,
+    followup:fuObj,
   }
-  fuState=fu?fu.status:'open';fuTargetId=fu?.id||null
-  activeRow=0;activeTab='transcript';detailPeaks=null
+  activeRow=0
+  if(preferredTab==='recipe'&&recipeSteps.length)activeTab='recipe'
+  else if(preferredTab==='transcript')activeTab='transcript'
+  else activeTab=(recipeSteps.length>0&&(m.kind==='recipe'||m.kind==='skill'))?'recipe':'transcript'
+  currentMem.rows=activeTab==='recipe'&&recipeSteps.length?recipeSteps:trRows
+  detailPeaks=null
   renderDetail();showView('detail')
   if(autoPlay&&currentMem.audioSrc){
     const n=attachGain($('detail-audio'));if(n&&n.ctx.state==='suspended')n.ctx.resume().catch(()=>{})
@@ -929,11 +1036,17 @@ function renderDetail(){
   $('detail-meta').textContent=[m.speaker_label,lang,m.approx_date].filter(Boolean).join(' · ')
   $('detail-sample-tag').hidden=!m.is_sample
   $('detail-actions').hidden=!!m.is_sample
-  $('tab-recipe').hidden=!(m.kind==='recipe'&&m.rows.some(r=>r.en))
+
+  const hasSteps=(m.recipeSteps&&m.recipeSteps.length>0)
+  $('tab-recipe').textContent=m.kind==='skill'?'Steps':'Recipe'
+  $('tab-recipe').hidden=!hasSteps
+  if(!hasSteps&&activeTab==='recipe')activeTab='transcript'
+  m.rows=(activeTab==='recipe'&&hasSteps)?m.recipeSteps:(m.transcriptRows||m.rows||[])
+  if(activeRow>=m.rows.length)activeRow=0
+
   $('tab-transcript').setAttribute('aria-selected',activeTab==='transcript'?'true':'false')
   $('tab-recipe').setAttribute('aria-selected',activeTab==='recipe'?'true':'false')
 
-  setIcon($('detail-play-btn'),'play')
   const a=$('detail-audio')
   if(m.audioSrc){
     $('detail-controls').hidden=false
@@ -944,9 +1057,23 @@ function renderDetail(){
   }else{
     $('detail-controls').hidden=true;a.pause();a.removeAttribute('src')
   }
+  syncPlayButton()
   drawWave($('detail-wave-svg'),detailPeaks||DEMO_BARS,activeRow,m.rows,a)
   $('detail-elapsed').textContent=m.rows[activeRow]?.time||'0:00'
   $('detail-total').textContent=m.duration_ms?fmtMs(m.duration_ms):'0:00'
+
+  const ingBox=$('detail-ingredients');ingBox.replaceChildren()
+  if(activeTab==='recipe'&&(m.ingredients||[]).length){
+    ingBox.hidden=false
+    const ih=document.createElement('h2');ih.className='section-label';ih.textContent='Ingredients'
+    const ul=document.createElement('ul');ul.style.cssText='margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:16px'
+    m.ingredients.forEach(ing=>{
+      const li=document.createElement('li')
+      li.textContent=ing.name+(ing.amount_spoken?(' — '+ing.amount_spoken):' — Amount not mentioned')
+      ul.append(li)
+    })
+    ingBox.append(ih,ul)
+  }else{ingBox.hidden=true}
 
   const list=$('detail-steps');list.replaceChildren()
   m.rows.forEach((r,i)=>{
@@ -959,11 +1086,22 @@ function renderDetail(){
     const ts=document.createElement('span');ts.className='step-time';ts.textContent=r.time
     const tx=document.createElement('span');tx.className='step-text'
     if(activeTab==='recipe'&&r.en){
-      tx.textContent=r.en
-      if(i===activeRow&&r.hi){const sub=document.createElement('span');sub.className='step-sub';sub.lang='hi';sub.textContent=r.hi;tx.append(sub)}
+      tx.dir='auto';tx.textContent=r.en
+      if(i===activeRow&&r.hi&&normDup(r.hi)!==normDup(r.en)){const sub=document.createElement('span');sub.className='step-sub';sub.lang='hi';sub.textContent=r.hi;tx.append(sub)}
+      if(r.status==='needs_review'){const sub=document.createElement('span');sub.className='step-sub';sub.textContent='Needs review — original quote preserved.';tx.append(sub)}
     }else{tx.lang='hi';tx.dir='auto';tx.textContent=r.hi||r.en}
     btn.append(ts,tx);list.append(btn)
   })
+
+  const asBox=$('detail-asides');asBox.replaceChildren()
+  if(activeTab==='recipe'&&(m.asides||[]).length){
+    m.asides.forEach(as=>{
+      const p=document.createElement('p');p.className='meta-line';p.lang='hi';p.dir='auto'
+      p.style.cssText='padding:10px 14px;border-left:2px solid var(--divider);margin:0'
+      p.textContent='Personal memory: '+(as.text||'')
+      asBox.append(p)
+    })
+  }
 
   const fu=$('detail-followup');fu.replaceChildren()
   if(!m.followup){fu.hidden=true;return}
@@ -991,8 +1129,9 @@ $('detail-play-btn').onclick=()=>{
   const n=attachGain(a);if(n&&n.ctx.state==='suspended')n.ctx.resume().catch(()=>{})
   if(a.paused)a.play().catch(()=>{});else a.pause()
 }
-$('detail-audio').onplay=()=>{setIcon($('detail-play-btn'),'pause')}
-$('detail-audio').onpause=()=>{setIcon($('detail-play-btn'),'play')}
+$('detail-audio').onplay=()=>syncPlayButton()
+$('detail-audio').onpause=()=>syncPlayButton()
+$('detail-audio').onended=()=>{syncPlayButton();if(currentMem)drawWave($('detail-wave-svg'),detailPeaks||DEMO_BARS,activeRow,currentMem.rows,$('detail-audio'))}
 $('detail-audio').ontimeupdate=()=>{
   const a=$('detail-audio')
   $('detail-elapsed').textContent=fmtSec(a.currentTime)
@@ -1005,13 +1144,76 @@ $('detail-delete-btn').onclick=async()=>{
   await fetch('/v1/memories/'+currentMem.id,{method:'DELETE',headers:HDR})
   showView('library');loadLibrary()
 }
-$('detail-organise-btn').onclick=async()=>{
-  if(!currentMem||currentMem.is_sample)return
-  let useLive=false
-  if(apiConfigured)useLive=confirm('Send transcript to Sarvam 105B? Cancel uses offline structuring (0 API calls).')
-  await fetch('/v1/memories/'+currentMem.id+'/organise',{method:'POST',headers:HDR_JSON,body:JSON.stringify({kind:currentMem.kind,use_live_llm:useLive})})
-  refreshMode();openPersonal(currentMem.id,false)
+let organisingInFlight=false
+async function runOrganise(useLive){
+  if(!currentMem||currentMem.is_sample||organisingInFlight)return
+  organisingInFlight=true
+  $('detail-organise-btn').disabled=true
+  setDetailFeedback('Organising your recording…')
+  try{
+    const targetKind=(currentMem.kind==='plain'?'recipe':currentMem.kind)
+    const r=await fetch('/v1/memories/'+encodeURIComponent(currentMem.id)+'/organise',{
+      method:'POST',headers:HDR_JSON,
+      body:JSON.stringify({kind:targetKind,use_live_llm:useLive})
+    })
+    const j=await r.json().catch(()=>({}))
+    if(!r.ok){
+      setDetailFeedback(j.error||'Could not organise this recording. Your original audio is safe.','error')
+      return
+    }
+    const dData=j.derivative?.data||{}
+    const steps=dData.steps||[]
+    const diag=dData.diagnostics||{}
+    if($('dev-diag-summary')){
+      const lines=[
+        'Requested model: '+(diag.requested_model||'—'),
+        'Actual model: '+(diag.actual_model||j.derivative?.model||'—'),
+        'HTTP status: '+(diag.http_status||'—'),
+        'Error code: '+(diag.error_code||'none'),
+        'Finish reason: '+(diag.finish_reason||'—'),
+        'Choices / content chars: '+(diag.num_choices??'—')+' / '+(diag.content_chars??'—'),
+        'Tokens (in / out / reasoning / total): '+(diag.prompt_tokens??'—')+' / '+(diag.completion_tokens??'—')+' / '+(diag.reasoning_tokens??'—')+' / '+(diag.total_tokens??'—'),
+        'Request ID: '+(diag.request_id||'—'),
+        'Cache: '+(dData.cached?'HIT':(diag.cache_status||'MISS')),
+        'Latency: '+(diag.latency_ms!=null?diag.latency_ms+' ms':'—'),
+        'Steps returned / validated / rejected: '+(diag.returned_steps??'—')+' / '+(diag.validated_steps??steps.length)+' / '+(diag.rejected_steps??0),
+        'Rejection reasons: '+((diag.rejection_reasons||[]).join(', ')||'none'),
+        'Fallback reason: '+(dData.fallback_reason||diag.fallback_reason||'none'),
+        'Estimated cost: ₹'+Number(diag.estimated_inr||0).toFixed(4),
+      ]
+      $('dev-diag-summary').textContent=lines.join('\n')
+    }
+    await refreshMode()
+    await openPersonal(currentMem.id,false,steps.length>0?'recipe':'transcript')
+    if(!steps.length){
+      setDetailFeedback('Could not extract reliable steps. Your original recording is safe.','error')
+    }else if(dData.fallback_reason){
+      const fb=String(dData.fallback_reason)
+      if(fb.toLowerCase().includes('no valid')||fb.toLowerCase().includes('malformed')||fb.toLowerCase().includes('empty')){
+        setDetailFeedback('AI output failed validation. Showing locally organised steps.','ok')
+      }else{
+        setDetailFeedback('AI unavailable. Showing locally organised steps.','ok')
+      }
+    }else if(dData.cached){
+      setDetailFeedback('Loaded previously organised recipe.','ok')
+    }else{
+      setDetailFeedback('Recipe organised successfully.','ok')
+    }
+  }catch{
+    setDetailFeedback('Network error while organising. Your original recording is safe.','error')
+  }finally{
+    organisingInFlight=false
+    $('detail-organise-btn').disabled=false
+  }
 }
+$('detail-organise-btn').onclick=()=>{
+  if(!currentMem||currentMem.is_sample||organisingInFlight)return
+  $('org-live-btn').hidden=!apiConfigured
+  $('organise-dialog').showModal()
+}
+$('org-live-btn').onclick=()=>{$('organise-dialog').close();runOrganise(true)}
+$('org-local-btn').onclick=()=>{$('organise-dialog').close();runOrganise(false)}
+$('org-cancel-btn').onclick=()=>{$('organise-dialog').close()}
 
 // Ask (grounded multilingual search, excludes samples by default)
 $('ask-form').onsubmit=async e=>{

@@ -10,6 +10,7 @@ import json
 import re
 from typing import Any
 
+from .config import ALLOWED_LLM_MODELS, get_llm_model
 from .evidence import (
     deterministic_organise,
     fold_for_search,
@@ -191,6 +192,25 @@ def validate_evidence(
     return sanitized, rejected
 
 
+_ING_EN_MAP = {
+    "तेल": "oil",
+    "सरसों का तेल": "mustard oil",
+    "नमक": "salt",
+    "चीनी": "sugar",
+    "जीरा": "cumin",
+    "हल्दी": "turmeric",
+    "हरी मिर्च": "green chillies",
+    "मिर्च": "chilli",
+    "आलू": "potatoes",
+    "प्याज़": "onion",
+    "प्याज": "onion",
+    "दही": "curd",
+    "पानी": "water",
+    "मसाले": "spices",
+    "मसाला": "spices",
+}
+
+
 def identify_missing_information(
     draft: dict[str, Any],
     phrases: list[dict[str, Any]],
@@ -207,8 +227,9 @@ def identify_missing_information(
     for ing in ingredients:
         amt = str(ing.get("amount_spoken") or "").strip().lower()
         name = str(ing.get("name") or "").strip()
+        en_name = _ING_EN_MAP.get(name, name)
         if amt and any(v.lower() in amt for v in VAGUE_EXPRESSIONS):
-            if "mustard oil" in name.lower():
+            if "mustard oil" in en_name.lower():
                 gaps.append({
                     "field": "mustard oil",
                     "reason": "vague_measure",
@@ -218,10 +239,10 @@ def identify_missing_information(
                 })
             else:
                 gaps.append({
-                    "field": name,
+                    "field": en_name,
                     "reason": "vague_measure",
                     "prompt_hi": f"{name} कितना डालना है?",
-                    "prompt_en": f"How much {name} should be used?",
+                    "prompt_en": f"How much {en_name} should I use?",
                     "step_id": ing.get("source_step"),
                 })
 
@@ -280,6 +301,7 @@ def extract_structured_knowledge(
     asset_id = memory.get("asset_id")
     revision = memory.get("revision", 1)
     if use_live_llm and sarvam_client and sarvam_client.configured and not memory.get("is_sample"):
+        selected_model = get_llm_model()
         try:
             payload, latency_ms = sarvam_client.organise_with_105b(
                 kind=kind,
@@ -289,14 +311,19 @@ def extract_structured_knowledge(
                 words=words,
                 asset_id=asset_id,
                 revision=revision,
+                model=selected_model,
             )
-            return payload, "sarvam-105b", latency_ms, None
+            return payload, selected_model, latency_ms, None
         except ProviderError as e:
             fallback = deterministic_organise(
                 {"id": memory["id"], "title": memory.get("title"), "language": memory.get("language"), "revision": revision, "asset_id": asset_id},
                 words, phrases, kind,
             )
-            return fallback, "offline-deterministic-v1", 0, e.message
+            p_diag = dict(e.diagnostics or {})
+            p_diag["error_code"] = e.code
+            fallback["provider_diagnostics"] = p_diag
+            lat = int(p_diag.get("latency_ms") or 0)
+            return fallback, "offline-deterministic-v1", lat, e.message
         except Exception:
             fallback = deterministic_organise(
                 {"id": memory["id"], "title": memory.get("title"), "language": memory.get("language"), "revision": revision, "asset_id": asset_id},
@@ -311,9 +338,28 @@ def extract_structured_knowledge(
     return payload, "offline-deterministic-v1", 0, None
 
 
-def make_cache_key(operation: str, transcript_text: str, model: str, kind: str, revision: int) -> str:
+def make_cache_key(
+    operation: str,
+    transcript_text: str,
+    model: str,
+    kind: str,
+    revision: int,
+    *,
+    prompt_version: str = "ORGANISE_v3",
+    reasoning_effort: str = "none",
+    schema_version: str = "atomic_bilingual_v1",
+) -> str:
     raw = json.dumps(
-        {"op": operation, "text": transcript_text, "model": model, "kind": kind, "rev": revision},
+        {
+            "op": operation,
+            "text": transcript_text,
+            "model": model,
+            "kind": kind,
+            "rev": revision,
+            "prompt_version": prompt_version,
+            "reasoning_effort": reasoning_effort,
+            "schema_version": schema_version,
+        },
         ensure_ascii=False,
         sort_keys=True,
     )

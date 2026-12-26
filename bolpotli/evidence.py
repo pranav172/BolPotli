@@ -51,10 +51,31 @@ VAGUE_MARKERS = (
 
 NEGATION_MARKERS = ("मत", "नहीं", "बिना", "ना ", "do not", "don't", "never", "without", "no ")
 
-ASIDE_MARKERS = (
-    "पापा को", "माँ को", "सबको", "मुझे", "पसंद है", "पसंद था",
-    "बचपन", "याद है", "अच्छा,", "वैसे,", "we always", "dad likes", "my favourite",
+ACTION_VERBS = (
+    "मिला", "डाल", "काट", "उबाल", "मैश", "भून", "पका", "गरम", "उतार", "चला", "ढक", "छौंक", "पीस",
+    "mix", "add", "cut", "chop", "boil", "mash", "fry", "roast", "cook", "heat", "simmer", "stir",
 )
+
+PERSONAL_ASIDE_CUES = (
+    "पसंद है", "पसंद था", "पसंद थी", "बचपन", "याद है", "अच्छा,", "वैसे,",
+    "we always", "dad likes", "papa likes", "maa likes", "everyone loves", "my favourite",
+)
+
+
+def is_personal_aside(text: str) -> bool:
+    """Context-aware aside classifier: never marks an action step as an aside just for containing सबको/मुझे/पापा/माँ."""
+    t = (text or "").strip()
+    if not t:
+        return False
+    low = t.lower()
+    has_action = any(v in t or v in low for v in ACTION_VERBS)
+    has_aside_cue = any(c in t or c in low for c in PERSONAL_ASIDE_CUES)
+    if has_action and not has_aside_cue:
+        return False
+    if has_aside_cue and not has_action:
+        return True
+    # Both present (e.g. "पापा को पसंद है"): treat explicit preference phrase as aside only if no imperative verb
+    return has_aside_cue and not any(v in t for v in ("मिला दो", "डालो", "डालना", "काट लो", "उबाल", "भूनो", "पकाओ"))
 
 STOP_QUERY_WORDS = {
     "the", "a", "an", "is", "are", "was", "were", "do", "does", "did", "when", "what",
@@ -386,7 +407,7 @@ def deterministic_organise(
             "first_word": p["first_word"],
             "last_word": p["last_word"],
         }]
-        is_aside = any(m in low or m in text for m in ASIDE_MARKERS)
+        is_aside = is_personal_aside(text)
         if is_aside and kind in ("recipe", "skill"):
             asides.append({
                 "id": f"aside_{len(asides) + 1}",

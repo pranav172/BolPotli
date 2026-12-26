@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Any
 
-from .config import ALLOWED_KINDS, ALLOWED_MIME, MAX_AUDIO_BYTES, get_daily_budget_inr
+from .config import ALLOWED_KINDS, ALLOWED_LLM_MODELS, ALLOWED_MIME, MAX_AUDIO_BYTES, get_daily_budget_inr, get_llm_model
 from .coordinator import AgentCoordinator, make_cache_key
 from .db import Database, now_ms
 from .evidence import (
@@ -342,7 +342,7 @@ class BolPotliService:
             (memory_id,),
         )
         drv = self.db.query_one(
-            "SELECT id, kind, model, source_revision, payload_json, stale, approved, created_at FROM derivatives WHERE memory_id = ? ORDER BY created_at DESC LIMIT 1",
+            "SELECT id, kind, model, source_revision, payload_json, stale, approved, created_at FROM derivatives WHERE memory_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
             (memory_id,),
         )
         followups = self.db.query_all(
@@ -628,18 +628,34 @@ class BolPotliService:
         asset_id = tr["asset_id"]
         existing_fus = self.db.query_all("SELECT * FROM followups WHERE memory_id = ?", (memory_id,))
 
-        requested_model = "sarvam-105b" if (use_live_llm and self.sarvam.configured and not row["is_sample"]) else "offline-deterministic-v1"
-        cache_key = make_cache_key("organise", tr["text"], requested_model, target_kind, row["revision"])
+        selected_llm = get_llm_model()
+        requested_model = selected_llm if (use_live_llm and self.sarvam.configured and not row["is_sample"]) else "offline-deterministic-v1"
+        cache_reasoning = "none" if requested_model == "sarvam-105b" else "disabled_by_model"
+        cache_key = make_cache_key(
+            "organise",
+            tr["text"],
+            requested_model,
+            target_kind,
+            row["revision"],
+            reasoning_effort=cache_reasoning,
+        )
         cached_row = self.db.query_one("SELECT response_json, model FROM ai_cache WHERE cache_key = ?", (cache_key,))
-        if cached_row:
-            payload = self.db.loads_json(cached_row["response_json"], {})
+        cached_payload = self.db.loads_json(cached_row["response_json"], {}) if cached_row else None
+        # Never reuse a poisoned empty cache entry for recipe/skill memories
+        cache_usable = bool(
+            cached_payload is not None
+            and (target_kind not in ("recipe", "skill") or len(cached_payload.get("steps") or []) > 0)
+        )
+        if cache_usable and cached_row:
+            payload = cached_payload
             model_used = cached_row["model"]
             payload["cached"] = True
         else:
             res_id = ""
-            if requested_model == "sarvam-105b":
-                est_llm = estimate_llm_inr(max(500, len(tr["text"]) * 2), 900, conservative=True)
-                res_id = self._reserve_budget("organise", "sarvam-105b", est_llm, memory_id)
+            est_llm = 0.0
+            if requested_model in ALLOWED_LLM_MODELS:
+                est_llm = estimate_llm_inr(max(500, len(tr["text"]) * 2), 2048, conservative=True)
+                res_id = self._reserve_budget("organise", requested_model, est_llm, memory_id)
             self._acquire_inflight(memory_id, "organise")
             try:
                 coord = self.coordinator.coordinate_memory(
@@ -669,16 +685,57 @@ class BolPotliService:
             payload["rejected_spans_count"] = len(coord["rejected_spans"])
             payload["cached"] = False
             model_used = coord["model_used"]
+            p_diag = dict(payload.get("provider_diagnostics") or {})
+            provider_http_ok = (p_diag.get("http_status") == 200)
+            # Compute actual token-based estimate if provider returned token counts
+            in_tok = p_diag.get("prompt_tokens")
+            out_tok = p_diag.get("completion_tokens")
+            actual_est_inr = 0.0
+            if requested_model in ALLOWED_LLM_MODELS and (model_used in ALLOWED_LLM_MODELS or provider_http_ok):
+                if isinstance(in_tok, int) and isinstance(out_tok, int):
+                    actual_est_inr = estimate_llm_inr(in_tok, out_tok, conservative=False)
+                else:
+                    actual_est_inr = estimate_llm_inr(max(500, len(tr["text"]) * 2), 800, conservative=False)
+
+            # Attach sanitized observability diagnostics (no API keys, transcripts, or raw audio)
+            diag = dict(payload.get("diagnostics") or {})
+            for k in (
+                "http_status", "num_choices", "finish_reason", "has_content", "content_chars",
+                "prompt_tokens", "completion_tokens", "total_tokens", "reasoning_tokens",
+                "request_id", "error_code", "returned_steps", "rejection_reasons",
+            ):
+                if k in p_diag and p_diag[k] is not None:
+                    diag[k] = p_diag[k]
+            diag.update({
+                "requested_model": requested_model,
+                "actual_model": model_used,
+                "cache_status": "MISS",
+                "latency_ms": coord["latency_ms"],
+                "fallback_reason": coord.get("fallback_reason"),
+                "validated_steps": len(payload.get("steps") or []),
+                "rejected_steps": max(int(diag.get("rejected_steps") or 0), len(coord["rejected_spans"])),
+                "estimated_inr": round(actual_est_inr, 4),
+            })
+            payload["diagnostics"] = diag
             if res_id:
-                if model_used == "sarvam-105b":
-                    self._settle_budget(res_id, "ok", coord["latency_ms"], estimate_llm_inr(max(500, len(tr["text"]) * 2), 800, conservative=False))
+                if model_used in ALLOWED_LLM_MODELS:
+                    self._settle_budget(res_id, "ok", coord["latency_ms"], actual_est_inr)
+                elif provider_http_ok:
+                    # HTTP 200 succeeded but parsing/validation failed: preserve latency & estimated cost
+                    self._settle_budget(res_id, "fallback_after_http_200", coord["latency_ms"], actual_est_inr)
                 else:
                     fb_reason = (coord.get("fallback_reason") or "").lower()
                     if "unavailable" in fb_reason or "timeout" in fb_reason:
                         self._settle_budget(res_id, "uncertain", 0, None)
                     else:
                         self._settle_budget(res_id, "fallback_offline", 0, 0.0)
-            if model_used == requested_model:
+            # NEVER cache fallback results as successful live responses
+            should_cache = (
+                model_used == requested_model
+                and not coord.get("fallback_reason")
+                and (target_kind not in ("recipe", "skill") or len(payload.get("steps") or []) > 0)
+            )
+            if should_cache:
                 self.db.execute(
                     "INSERT OR REPLACE INTO ai_cache (cache_key, memory_id, operation, model, response_json, created_at) VALUES (?, ?, 'organise', ?, ?, ?)",
                     (cache_key, memory_id, model_used, json.dumps(payload, ensure_ascii=False), now_ms()),

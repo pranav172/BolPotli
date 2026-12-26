@@ -20,6 +20,12 @@ ALLOWED_MIME = {
 }
 
 ALLOWED_KINDS = ("recipe", "skill", "story", "phrase", "object", "message", "sound", "plain")
+ALLOWED_LLM_MODELS = ("sarvam-105b", "sarvam-105b-conversations")
+
+
+def get_llm_model() -> str:
+    raw = os.environ.get("BOLPOTLI_LLM_MODEL", "sarvam-105b").strip()
+    return raw if raw in ALLOWED_LLM_MODELS else "sarvam-105b"
 
 # Feature flags (provider outage must never disable listing, playback, download, or deletion)
 def get_data_dir() -> Path:

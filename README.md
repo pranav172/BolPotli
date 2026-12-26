@@ -25,7 +25,7 @@ An open-source, privacy-first multilingual voice archive for family recipes, mem
 | Automated tests | **30/30 passed** | `test_day1.py` + `test_domain.py` + `test_http.py` + `test_day2.py` |
 | Evaluation harness | **30/30 passed** | `evals/run_eval.py` against `evals/cases.jsonl` |
 | Live Saaras v4 call | **Verified (Day 1)** | Real 12s Hindi recording transcribed with word-timed phrases (`0:01`, `0:04`, `0:10`) |
-| Live Sarvam 105B verification | Pending local run | Requires explicit user confirmation with configured key |
+| Live Sarvam 105B verification | **Verified (Day 2)** | `sarvam-105b` (`reasoning_effort: "none"`): HTTP `200`, `finish_reason: stop`, `0` reasoning tokens, `842` chars, **`969 ms`**, no fallback |
 | Screen-reader & multi-viewport manual QA | Pending manual | NVDA / TalkBack / VoiceOver walkthrough not yet executed |
 
 ---

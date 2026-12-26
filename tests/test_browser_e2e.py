@@ -45,6 +45,8 @@ class TestBolPotliBrowserE2E(unittest.TestCase):
         cls.blobs = LocalBlobStore(base / "blobs")
         server.reset_service_for_tests(BolPotliService(cls.db, cls.blobs, SarvamClient("")))
         server.KEY = ""
+        server.SESSION_API_CALLS = 0
+        server.TRANSCRIBE_CACHE.clear()
         cls.httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.App)
         cls.port = cls.httpd.server_address[1]
         server.HOST = f"127.0.0.1:{cls.port}"
