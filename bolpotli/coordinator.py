@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
 
 from .evidence import (
@@ -48,6 +49,61 @@ def classify_memory(transcript_text: str, kind_hint: str = "plain") -> dict[str,
     return {"kind": "plain", "source": "heuristic", "needs_structuring": False}
 
 
+_NUM_WORDS = (
+    r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+(?:\.\d+)?)\b"
+)
+_UNIT_WORDS = (
+    r"\b(?:tbsp|tablespoon|tablespoons|tsp|teaspoon|teaspoons|cup|cups|ml|litre|liter|gram|grams|kg|gm)\b"
+)
+_TEMP_PATTERNS = (r"\b\d{2,3}\s*°?\s*[cf]\b", r"\bdegrees?\b", r"\bcelcius\b", r"\bcelsius\b", r"\bfahrenheit\b")
+_DURATION_PATTERNS = (r"\b\d+\s*(?:min|mins|minute|minutes|sec|secs|second|seconds|hour|hours|hr|hrs)\b",)
+_NEG_EN = (r"\bdo not\b", r"\bdon't\b", r"\bnever\b", r"\bwithout\b", r"\bno\b", r"\bavoid\b")
+_NEG_HI = ("मत", "नहीं", "बिना", "ना ")
+_ORDER_FIRST = ("पहले", "first")
+_ORDER_LAST = ("आखिर", "अंत", "last", "finally", "end")
+
+
+def check_semantic_support(source_text: str, instruction: str) -> list[str]:
+    """Detect unsupported numeric/unit/negation/temp/duration/order drift with zero model calls."""
+    issues: list[str] = []
+    src = (source_text or "").lower()
+    ins = (instruction or "").lower()
+    if not src or not ins:
+        return issues
+
+    src_nums = set(re.findall(_NUM_WORDS, src))
+    ins_nums = set(re.findall(_NUM_WORDS, ins))
+    if ins_nums - src_nums:
+        # Check whether the source used a vague Hindi measure without exact digits
+        if any(v.lower() in src for v in VAGUE_EXPRESSIONS) or not src_nums:
+            issues.append("invented_quantity")
+
+    src_units = set(re.findall(_UNIT_WORDS, src))
+    ins_units = set(re.findall(_UNIT_WORDS, ins))
+    if ins_units and not (ins_units & src_units):
+        issues.append("changed_or_invented_unit")
+
+    src_neg = any(m in src for m in _NEG_HI) or any(re.search(p, src) for p in _NEG_EN)
+    ins_neg = any(m in ins for m in _NEG_HI) or any(re.search(p, ins) for p in _NEG_EN)
+    if src_neg and not ins_neg:
+        issues.append("removed_negation")
+
+    if any(re.search(p, ins) for p in _TEMP_PATTERNS) and not any(re.search(p, src) for p in _TEMP_PATTERNS):
+        issues.append("unsupported_temperature")
+
+    if any(re.search(p, ins) for p in _DURATION_PATTERNS) and not any(re.search(p, src) for p in _DURATION_PATTERNS):
+        issues.append("invented_duration")
+
+    src_first = any(k in src for k in _ORDER_FIRST)
+    src_last = any(k in src for k in _ORDER_LAST)
+    ins_first = any(k in ins for k in _ORDER_FIRST)
+    ins_last = any(k in ins for k in _ORDER_LAST)
+    if (src_first and ins_last and not src_last) or (src_last and ins_first and not src_first):
+        issues.append("reversed_ordering")
+
+    return issues
+
+
 def validate_evidence(
     draft: dict[str, Any],
     *,
@@ -87,6 +143,12 @@ def validate_evidence(
                     continue
                 fw, lw = sp["first_word"], sp["last_word"]
                 w_slice = words[fw : lw + 1]
+                slice_text = " ".join(w.get("text", "") for w in w_slice).strip()
+                # Semantic grounding guard: if a model supplies a quote, it must match the real word slice
+                claimed_quote = str(item.get("quote") or "").strip()
+                if claimed_quote and fold_for_search(claimed_quote) not in fold_for_search(slice_text):
+                    rejected.append({"section": label, "reason": "quote_mismatch"})
+                    continue
                 st = next((w.get("start_ms") for w in w_slice if isinstance(w.get("start_ms"), int)), None)
                 en = next((w.get("end_ms") for w in reversed(w_slice) if isinstance(w.get("end_ms"), int)), None)
                 if first_start_ms is None and st is not None:
@@ -107,6 +169,18 @@ def validate_evidence(
             # Programmatically resolved timestamps (never trusted from model)
             copied["start_ms"] = first_start_ms
             copied["end_ms"] = last_end_ms
+            # Semantic drift check (preserves original quote and marks for review when unsupported)
+            joined_source = " ".join(
+                " ".join(w.get("text", "") for w in words[sp["first_word"] : sp["last_word"] + 1])
+                for sp in valid_spans
+            ).strip()
+            sem_issues = check_semantic_support(joined_source, str(item.get("instruction") or item.get("text") or ""))
+            if sem_issues:
+                copied["quote"] = joined_source
+                copied["instruction"] = joined_source
+                copied["status"] = "needs_review"
+                copied["semantic_warnings"] = sem_issues
+                rejected.append({"section": label, "reason": "semantic_unsupported", "issues": sem_issues})
             clean.append(copied)
         return clean
 

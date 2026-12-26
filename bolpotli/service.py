@@ -18,6 +18,7 @@ from .evidence import (
     normalize_text,
     search_phrases,
 )
+from .pricing import estimate_llm_inr, estimate_stt_inr, estimate_tts_inr
 from .sample import sample_records
 from .sarvam import ProviderError, SarvamClient
 from .storage import LocalBlobStore
@@ -54,10 +55,116 @@ class BolPotliService:
     def daily_spend_inr(self) -> float:
         day_start = int(time.time() // 86400) * 86400 * 1000
         row = self.db.query_one(
-            "SELECT COALESCE(SUM(estimated_inr), 0.0) AS total FROM usage_ledger WHERE created_at >= ? AND status = 'ok'",
+            "SELECT COALESCE(SUM(estimated_inr), 0.0) AS total FROM usage_ledger WHERE created_at >= ? AND status IN ('ok', 'reserved', 'uncertain')",
             (day_start,),
         )
         return round(float((row or {}).get("total") or 0.0), 4)
+
+    def _reserve_budget(self, operation: str, product: str, estimated_inr: float, memory_id: str | None = None) -> str:
+        """Atomically check daily budget and insert a 'reserved' ledger row BEFORE any external HTTP call."""
+        budget = get_daily_budget_inr()
+        day_start = int(time.time() // 86400) * 86400 * 1000
+        res_id = _new_id("use")
+
+        def _tx(cur):
+            row = cur.execute(
+                "SELECT COALESCE(SUM(estimated_inr), 0.0) FROM usage_ledger WHERE created_at >= ? AND status IN ('ok', 'reserved', 'uncertain')",
+                (day_start,),
+            ).fetchone()
+            spent = float(row[0] or 0.0)
+            if budget > 0 and (spent + estimated_inr) > budget:
+                raise ServiceError(
+                    429,
+                    "budget_exceeded",
+                    f"Daily estimated spending limit (₹{budget:.2f}) reached. Current est. spend: ₹{spent:.2f}.",
+                )
+            cur.execute(
+                """INSERT INTO usage_ledger
+                (id, memory_id, operation, product, status, latency_ms, estimated_inr, created_at)
+                VALUES (?, ?, ?, ?, 'reserved', 0, ?, ?)""",
+                (res_id, memory_id, operation, product, estimated_inr, now_ms()),
+            )
+            return res_id
+
+        return self.db.transaction(_tx)
+
+    # ---------- Persistent SQLite transcription cache ----------
+    @staticmethod
+    def make_stt_cache_key(
+        audio_sha256: str,
+        *,
+        owner_id: str = "local",
+        model: str = "saaras:v4",
+        language: str = "",
+        mode: str = "transcribe",
+        timestamp_granularity: str = "word",
+    ) -> str:
+        raw = json.dumps(
+            {
+                "audio_sha256": audio_sha256,
+                "owner_id": owner_id,
+                "model": model,
+                "language": language or "",
+                "mode": mode,
+                "timestamp_granularity": timestamp_granularity,
+            },
+            sort_keys=True,
+        )
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def get_stt_cache(self, cache_key: str, *, owner_id: str = "local") -> dict[str, Any] | None:
+        row = self.db.query_one(
+            "SELECT response_json FROM stt_cache WHERE cache_key = ? AND owner_id = ?",
+            (cache_key, owner_id),
+        )
+        if not row:
+            return None
+        return self.db.loads_json(row["response_json"], None)
+
+    def put_stt_cache(
+        self,
+        cache_key: str,
+        audio_sha256: str,
+        result: dict[str, Any],
+        *,
+        owner_id: str = "local",
+        memory_id: str | None = None,
+        model: str = "saaras:v4",
+        language: str = "",
+        mode: str = "transcribe",
+        timestamp_granularity: str = "word",
+    ) -> None:
+        self.db.execute(
+            """INSERT OR REPLACE INTO stt_cache
+            (cache_key, owner_id, memory_id, audio_sha256, model, language, mode, timestamp_granularity, response_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                cache_key, owner_id, memory_id, audio_sha256, model,
+                language or "", mode, timestamp_granularity,
+                json.dumps(result, ensure_ascii=False), now_ms(),
+            ),
+        )
+
+    def prune_stale_cache(self, max_age_hours: int = 24) -> int:
+        """Delete abandoned unattached STT cache entries older than max_age_hours."""
+        cutoff = now_ms() - (max(1, max_age_hours) * 3600 * 1000)
+        cur = self.db.execute(
+            "DELETE FROM stt_cache WHERE memory_id IS NULL AND created_at < ?",
+            (cutoff,),
+        )
+        return cur.rowcount or 0
+
+    def _settle_budget(self, res_id: str, status: str, latency_ms: int, final_inr: float | None = None) -> None:
+        if final_inr is None:
+            self.db.execute(
+                "UPDATE usage_ledger SET status=?, latency_ms=? WHERE id=?",
+                (status, latency_ms, res_id),
+            )
+        else:
+            self.db.execute(
+                "UPDATE usage_ledger SET status=?, latency_ms=?, estimated_inr=? WHERE id=?",
+                (status, latency_ms, final_inr, res_id),
+            )
 
     def _check_budget(self, estimated_inr: float) -> None:
         budget = get_daily_budget_inr()
@@ -66,7 +173,7 @@ class BolPotliService:
             raise ServiceError(
                 429,
                 "budget_exceeded",
-                f"Daily spending limit (₹{budget:.2f}) reached. Current spend: ₹{spent:.2f}.",
+                f"Daily estimated spending limit (₹{budget:.2f}) reached. Current est. spend: ₹{spent:.2f}.",
             )
 
     def _acquire_inflight(self, memory_id: str, operation: str) -> None:
@@ -397,16 +504,39 @@ class BolPotliService:
         if not asset:
             raise ServiceError(400, "no_audio", "Attach or record an audio clip first.")
         self.record_consent(memory_id, "transcribe_saaras", True, owner_id)
-        self._check_budget(0.20)
-        self._acquire_inflight(memory_id, "transcribe")
+        lang_eff = language_code or row["language"]
         data = self.blobs.get(asset["object_key"])
-        try:
-            res = self.sarvam.transcribe_saaras(data, asset["mime_type"], language_code or row["language"])
-        except ProviderError as e:
-            self._record_usage("transcribe", "saaras:v4", f"error_{e.status_code}", 0, 0.0, memory_id)
-            raise ServiceError(502 if e.status_code >= 400 else e.status_code, "provider_error", e.message) from e
-        finally:
-            self._release_inflight(memory_id, "transcribe")
+        audio_sha = hashlib.sha256(data).hexdigest()
+        cache_key = self.make_stt_cache_key(audio_sha, owner_id=owner_id, model="saaras:v4", language=lang_eff)
+        cached_stt = self.get_stt_cache(cache_key, owner_id=owner_id)
+        if cached_stt is not None:
+            res = cached_stt
+            res_id = ""
+        else:
+            est_cost = estimate_stt_inr(asset.get("duration_ms"), conservative=True)
+            self._acquire_inflight(memory_id, "transcribe")
+            res_id = ""
+            try:
+                res_id = self._reserve_budget("transcribe", "saaras:v4", est_cost, memory_id)
+                res = self.sarvam.transcribe_saaras(data, asset["mime_type"], lang_eff)
+                self.put_stt_cache(cache_key, audio_sha, res, owner_id=owner_id, memory_id=memory_id, model="saaras:v4", language=lang_eff)
+            except ProviderError as e:
+                if res_id:
+                    # Timeouts / 5xx after submission leave cost uncertain instead of assuming zero
+                    is_uncertain = (e.status_code >= 500 or "timeout" in e.message.lower() or "unavailable" in e.message.lower())
+                    if is_uncertain:
+                        self._settle_budget(res_id, "uncertain", 0, None)
+                    else:
+                        self._settle_budget(res_id, f"error_{e.status_code}", 0, 0.0)
+                raise ServiceError(502 if e.status_code >= 400 else e.status_code, "provider_error", e.message) from e
+            except ServiceError:
+                raise
+            except Exception as e:
+                if res_id:
+                    self._settle_budget(res_id, "uncertain", 0, None)
+                raise ServiceError(502, "provider_error", "Transcription failed. Original preserved.") from e
+            finally:
+                self._release_inflight(memory_id, "transcribe")
 
         new_rev = row["revision"] + 1
         ts = now_ms()
@@ -423,11 +553,13 @@ class BolPotliService:
             ),
         )
         self.db.execute("UPDATE derivatives SET stale=1 WHERE memory_id=?", (memory_id,))
+        self.db.execute("DELETE FROM ai_cache WHERE memory_id=?", (memory_id,))
         self.db.execute(
             "UPDATE memories SET revision=?, language=COALESCE(NULLIF(?, ''), language), updated_at=? WHERE id=?",
             (new_rev, res["language"], ts, memory_id),
         )
-        self._record_usage("transcribe", "saaras:v4", "ok", res["latency_ms"], 0.20, memory_id)
+        if res_id:
+            self._settle_budget(res_id, "ok", res.get("latency_ms", 0), estimate_stt_inr(asset.get("duration_ms"), conservative=False))
         self._audit("transcribe", "ok", memory_id, owner_id)
         return self.get_memory(memory_id, owner_id=owner_id)
 
@@ -469,6 +601,7 @@ class BolPotliService:
             ),
         )
         self.db.execute("UPDATE derivatives SET stale=1 WHERE memory_id=?", (memory_id,))
+        self.db.execute("DELETE FROM ai_cache WHERE memory_id=?", (memory_id,))
         self.db.execute("UPDATE memories SET revision=?, updated_at=? WHERE id=?", (new_rev, ts, memory_id))
         self._audit("edit_transcript", "ok", memory_id, owner_id)
         return self.get_memory(memory_id, owner_id=owner_id)
@@ -503,8 +636,10 @@ class BolPotliService:
             model_used = cached_row["model"]
             payload["cached"] = True
         else:
+            res_id = ""
             if requested_model == "sarvam-105b":
-                self._check_budget(0.06)
+                est_llm = estimate_llm_inr(max(500, len(tr["text"]) * 2), 900, conservative=True)
+                res_id = self._reserve_budget("organise", "sarvam-105b", est_llm, memory_id)
             self._acquire_inflight(memory_id, "organise")
             try:
                 coord = self.coordinator.coordinate_memory(
@@ -523,6 +658,10 @@ class BolPotliService:
                     existing_followups=existing_fus,
                     use_live_llm=use_live_llm,
                 )
+            except Exception:
+                if res_id:
+                    self._settle_budget(res_id, "error_unexpected", 0, 0.0)
+                raise
             finally:
                 self._release_inflight(memory_id, "organise")
             payload = coord["derivative"]
@@ -530,15 +669,19 @@ class BolPotliService:
             payload["rejected_spans_count"] = len(coord["rejected_spans"])
             payload["cached"] = False
             model_used = coord["model_used"]
-            if requested_model == "sarvam-105b":
+            if res_id:
                 if model_used == "sarvam-105b":
-                    self._record_usage("organise", "sarvam-105b", "ok", coord["latency_ms"], 0.06, memory_id)
+                    self._settle_budget(res_id, "ok", coord["latency_ms"], estimate_llm_inr(max(500, len(tr["text"]) * 2), 800, conservative=False))
                 else:
-                    self._record_usage("organise", "sarvam-105b", "fallback_offline", 0, 0.0, memory_id)
+                    fb_reason = (coord.get("fallback_reason") or "").lower()
+                    if "unavailable" in fb_reason or "timeout" in fb_reason:
+                        self._settle_budget(res_id, "uncertain", 0, None)
+                    else:
+                        self._settle_budget(res_id, "fallback_offline", 0, 0.0)
             if model_used == requested_model:
                 self.db.execute(
-                    "INSERT OR REPLACE INTO ai_cache (cache_key, operation, model, response_json, created_at) VALUES (?, 'organise', ?, ?, ?)",
-                    (cache_key, model_used, json.dumps(payload, ensure_ascii=False), now_ms()),
+                    "INSERT OR REPLACE INTO ai_cache (cache_key, memory_id, operation, model, response_json, created_at) VALUES (?, ?, 'organise', ?, ?, ?)",
+                    (cache_key, memory_id, model_used, json.dumps(payload, ensure_ascii=False), now_ms()),
                 )
 
         ts = now_ms()
@@ -686,11 +829,20 @@ class BolPotliService:
     def speak_followup(self, text: str, language: str = "hi-IN") -> dict[str, Any]:
         if not self.sarvam.configured:
             raise ServiceError(503, "offline", "Assistant voice requires a configured Sarvam API key.")
+        est_tts = estimate_tts_inr(len(text), conservative=True)
+        res_id = self._reserve_budget("speak_prompt", "bulbul:v2", est_tts, None)
         try:
             audio_b64, latency_ms = self.sarvam.speak_prompt_bulbul(text, target_language=language)
         except ProviderError as e:
+            if e.status_code >= 500 or "timeout" in e.message.lower():
+                self._settle_budget(res_id, "uncertain", 0, None)
+            else:
+                self._settle_budget(res_id, f"error_{e.status_code}", 0, 0.0)
             raise ServiceError(502, "provider_error", e.message) from e
-        self._record_usage("speak_prompt", "bulbul:v2", "ok", latency_ms, 0.05, None)
+        except Exception as e:
+            self._settle_budget(res_id, "uncertain", 0, None)
+            raise ServiceError(502, "provider_error", "Assistant voice unavailable.") from e
+        self._settle_budget(res_id, "ok", latency_ms, estimate_tts_inr(len(text), conservative=False))
         return {"audio_base64": audio_b64, "mime_type": "audio/wav", "label": "Assistant voice (Bulbul) — not the speaker"}
 
     # ---------- Controlled read-only invitations with revocation ----------
@@ -758,6 +910,9 @@ class BolPotliService:
         self.db.execute("UPDATE grants SET revoked_at=? WHERE memory_id=? AND revoked_at IS NULL", (ts, memory_id))
         self.db.execute("DELETE FROM derivatives WHERE memory_id=?", (memory_id,))
         self.db.execute("DELETE FROM transcripts WHERE memory_id=?", (memory_id,))
+        self.db.execute("DELETE FROM followups WHERE memory_id=?", (memory_id,))
+        self.db.execute("DELETE FROM ai_cache WHERE memory_id=?", (memory_id,))
+        self.db.execute("DELETE FROM stt_cache WHERE memory_id=?", (memory_id,))
         for a in assets:
             self.blobs.delete(a["object_key"])
         self._audit("delete_memory", "tombstoned", memory_id, owner_id)

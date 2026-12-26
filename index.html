@@ -69,7 +69,8 @@ button,input,select,textarea{font:inherit;color:inherit}
   width:100%;
   display:flex;
   align-items:center;
-  gap:10px;
+  flex-wrap:wrap;
+  gap:8px 10px;
   padding-bottom:16px;
   border-bottom:1px solid var(--divider);
 }
@@ -83,7 +84,7 @@ button,input,select,textarea{font:inherit;color:inherit}
   cursor:pointer;
   color:var(--ink);
   text-decoration:none;
-  min-width:0;
+  flex-shrink:0;
 }
 .brand svg{width:30px;height:34px;flex-shrink:0}
 .brand-name{
@@ -386,22 +387,26 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* Tablet & phone: collapse sidebar cleanly to single full-width column */
 @media(max-width:959px){
-  .app-frame{padding:16px 24px 96px;gap:16px}
+  .app-frame{padding:16px 24px 108px;gap:16px}
   .main-shell{display:block}
   .desktop-sidebar,.shell-divider{display:none}
   .back-btn{display:inline-flex}
   .wave-svg{height:52px}
-  body:not([data-recording="true"]) .mobile-rec-bar{display:flex}
+  body:not([data-recording="true"]):not([data-view="record"]) .mobile-rec-bar{display:flex}
+}
+@media(max-width:560px){
+  .api-pill{order:3;margin-left:0!important;font-size:11px;padding:3px 8px}
+  .theme-btn{margin-left:auto!important}
 }
 @media(max-width:650px){
-  .app-frame{padding:16px 16px 96px}
+  .app-frame{padding:16px 16px 108px}
   .detail-title{font-size:clamp(1.75rem,6vw,2rem)}
 }
 /* Narrow header adjustments at <=370px */
 @media(max-width:370px){
   .brand-hi{display:none}
   .record-btn{padding:10px}
-  .app-frame{padding:12px}
+  .app-frame{padding:12px 12px 108px}
 }
 @media(forced-colors:active){
   .record-btn,.play-disc,.fu-record-btn,.step-row[aria-current="true"]{border:2px solid ButtonText}
@@ -455,9 +460,13 @@ button,input,select,textarea{font:inherit;color:inherit}
     <!-- RIGHT WORKSPACE: Prominent Search + Detail / List / Record -->
     <div style="min-width:0;width:100%;display:flex;flex-direction:column;gap:14px">
     <!-- Phase 2: Prominent zero-cost grounded multilingual search above detail view -->
-    <form id="global-search-form" class="detail-search-bar" role="search" aria-label="Search all recordings">
+    <form id="global-search-form" class="detail-search-bar" role="search" aria-label="Search all recordings" style="flex-wrap:wrap">
       <label for="global-search-input" class="sr-only">Ask or search recordings (Hindi, English, or Romanized Hindi)</label>
-      <input type="search" id="global-search-input" class="search-input" placeholder='Ask or search — e.g. "When to add cumin?", "Maa ne jeera kab dalne ko kaha tha?"'>
+      <input type="search" id="global-search-input" class="search-input" style="flex:1;min-width:200px" placeholder='Ask or search — e.g. "When to add cumin?", "Maa ne jeera kab dalne ko kaha tha?"'>
+      <label class="consent-line" style="font-size:13px;white-space:nowrap">
+        <input type="checkbox" id="search-include-samples">
+        <span>Include examples</span>
+      </label>
       <button type="submit" class="rec-btn-secondary" style="white-space:nowrap">Search</button>
       <button type="button" class="fu-skip-btn" id="global-search-clear" hidden style="white-space:nowrap">Clear</button>
     </form>
@@ -717,7 +726,7 @@ function refreshMode(){
     const n=j.session_api_calls||0
     const spend=typeof j.daily_spend_inr==='number'?j.daily_spend_inr.toFixed(2):'0.00'
     const budget=typeof j.daily_budget_inr==='number'?j.daily_budget_inr.toFixed(0):'50'
-    if($('api-counter'))$('api-counter').textContent=n+' API '+(n===1?'call':'calls')+' · ₹'+spend+'/₹'+budget
+    if($('api-counter'))$('api-counter').textContent=n+' API '+(n===1?'call':'calls')+' · est. ₹'+spend+'/₹'+budget
   }).catch(()=>{apiConfigured=false})
 }
 refreshMode()
@@ -852,9 +861,12 @@ function makeMicIcon(){
 // ---- Render Detail View ----
 function showView(name){
   activeView=name
+  document.body.setAttribute('data-view',name)
   $('view-detail').hidden=(name!=='detail')
   $('view-list').hidden=(name!=='list')
   $('view-record').hidden=(name!=='record')
+  if($('global-search-form'))$('global-search-form').hidden=(name==='record')
+  if(name==='record'&&$('global-search-results'))$('global-search-results').hidden=true
 }
 
 function selectRow(idx){
@@ -1079,7 +1091,8 @@ if($('global-search-form'))$('global-search-form').onsubmit=async e=>{
   e.preventDefault()
   const q=($('global-search-input').value||'').trim()
   if(!q)return
-  const r=await fetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q})})
+  const incSamples=Boolean($('search-include-samples')?.checked)
+  const r=await fetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:incSamples})})
   const j=await r.json()
   const panel=$('global-search-results');panel.replaceChildren()
   $('global-search-clear').hidden=false

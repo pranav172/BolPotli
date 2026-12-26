@@ -139,6 +139,7 @@ CREATE TABLE IF NOT EXISTS audit_events (
 
 CREATE TABLE IF NOT EXISTS ai_cache (
     cache_key TEXT PRIMARY KEY,
+    memory_id TEXT,
     operation TEXT NOT NULL,
     model TEXT NOT NULL,
     response_json TEXT NOT NULL,
@@ -152,6 +153,21 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     status_code INTEGER NOT NULL DEFAULT 200,
     created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS stt_cache (
+    cache_key TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL DEFAULT 'local',
+    memory_id TEXT,
+    audio_sha256 TEXT NOT NULL,
+    model TEXT NOT NULL,
+    language TEXT NOT NULL DEFAULT '',
+    mode TEXT NOT NULL DEFAULT 'transcribe',
+    timestamp_granularity TEXT NOT NULL DEFAULT 'word',
+    response_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_stt_cache_memory ON stt_cache(memory_id);
 """
 
 
@@ -170,6 +186,10 @@ class Database:
         self._conn.row_factory = sqlite3.Row
         with self._lock:
             self._conn.executescript(SCHEMA)
+            # Safe additive migration for pre-audit DBs missing ai_cache.memory_id
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(ai_cache)").fetchall()}
+            if "memory_id" not in cols:
+                self._conn.execute("ALTER TABLE ai_cache ADD COLUMN memory_id TEXT")
             self._conn.commit()
 
     def close(self) -> None:

@@ -17,6 +17,7 @@ import urllib.request
 from bolpotli.config import ALLOWED_MIME, DEFAULT_PORT, HOST_ADDR, MAX_AUDIO_BYTES, ROOT, get_daily_budget_inr, get_data_dir
 from bolpotli.db import Database
 from bolpotli.evidence import legacy_phrases_from_raw, time_ok  # noqa: F401
+from bolpotli.pricing import estimate_stt_inr
 from bolpotli.sarvam import SarvamClient, build_multipart_stt
 from bolpotli.service import BolPotliService, ServiceError
 from bolpotli.storage import LocalBlobStore
@@ -256,16 +257,26 @@ class App(BaseHTTPRequestHandler):
                 return self.send(400, {"error": "Use a short audio file under 6 MiB."})
             if not BUSY.acquire(False):
                 return self.send(429, {"error": "One clip is processing. Please wait."})
+            res_id = ""
             try:
                 data = self.rfile.read(n)
                 if len(data) != n:
                     return self.send(400, {"error": "Upload interrupted."})
                 digest = hashlib.sha256(data).hexdigest()
+                svc_budget = get_service()
+                cache_key = svc_budget.make_stt_cache_key(digest, owner_id="local", model="saaras:v4", language="")
+                # Check persistent SQLite cache first (survives server restarts)
+                persistent_hit = svc_budget.get_stt_cache(cache_key, owner_id="local")
+                if persistent_hit is not None:
+                    return self.send(200, persistent_hit, extra_headers={"X-BolPotli-Cache": "HIT"})
                 with CACHE_LOCK:
                     if digest in TRANSCRIBE_CACHE:
                         TRANSCRIBE_CACHE.move_to_end(digest)
                         return self.send(200, dict(TRANSCRIBE_CACHE[digest]), extra_headers={"X-BolPotli-Cache": "HIT"})
+                res_id = svc_budget._reserve_budget("transcribe_legacy", "saaras:v4", estimate_stt_inr(None, conservative=True), None)
                 result = transcribe(data, kind)
+                svc_budget._settle_budget(res_id, "ok", 0, estimate_stt_inr(None, conservative=False))
+                svc_budget.put_stt_cache(cache_key, digest, result, owner_id="local", memory_id=None, model="saaras:v4", language="")
                 with CACHE_LOCK:
                     global SESSION_API_CALLS
                     SESSION_API_CALLS += 1
@@ -274,7 +285,14 @@ class App(BaseHTTPRequestHandler):
                     while len(TRANSCRIBE_CACHE) > CACHE_MAX:
                         TRANSCRIBE_CACHE.popitem(last=False)
                 cache_header = {"X-BolPotli-Cache": "MISS"}
+            except ServiceError as se:
+                return self.send(se.status, {"error": se.message, "code": se.code})
             except urllib.error.HTTPError as e:
+                if res_id:
+                    if e.code >= 500:
+                        get_service()._settle_budget(res_id, "uncertain", 0, None)
+                    else:
+                        get_service()._settle_budget(res_id, f"error_{e.code}", 0, 0.0)
                 message = {
                     400: "Check clip format and duration.",
                     401: "Check the server key.",
@@ -285,6 +303,8 @@ class App(BaseHTTPRequestHandler):
                 }.get(e.code, "Service unavailable.")
                 return self.send(502, {"error": f"Sarvam HTTP {e.code}. " + message})
             except Exception:
+                if res_id:
+                    get_service()._settle_budget(res_id, "uncertain", 0, None)
                 return self.send(502, {"error": "Transcription unavailable. Keep your original and try later."})
             finally:
                 BUSY.release()

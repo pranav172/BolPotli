@@ -66,3 +66,12 @@
   - **Phase 5 Cost controls:** Persistent `ai_cache` table, `idempotency_keys` table (`X-Idempotency-Key`), in-flight request locking per `(memory_id, operation)`, configurable `BOLPOTLI_DAILY_BUDGET_INR` daily spend limit (`429 budget_exceeded`), and live spend readout in the header pill.
 - **Automated checks:** `30/30` unit/HTTP tests + `30/30` evals (pending final confirmation run below).
 - **Manual checks still pending:** Live Sarvam 105B test call with rotated key, real browser visual QA at `320 / 390 / 768 / 1024 / 1440px`, and screen-reader audit.
+
+## 2026-12-26 — Day 2 Hardening (`v0.7.1`, local uncommitted)
+
+- **Persistent SQLite STT cache (`stt_cache`):** Keyed by `audio_sha256`, `owner_id`, `model`, `language`, `mode`, `timestamp_granularity`. Survives server restarts, purged on `delete_memory`, plus `prune_stale_cache()` for abandoned unattached entries.
+- **Semantic evidence validation (`bolpotli/coordinator.py`):** Added zero-cost `check_semantic_support()` detecting invented quantities, changed/invented units, removed negations, unsupported temperatures, invented durations, and reversed ordering — preserves original quote and marks item `needs_review`.
+- **Centralized cost accounting (`bolpotli/pricing.py`):** Configurable env-based estimates (clearly labeled `est.`, NOT live provider billing), atomic `_reserve_budget()` before every STT / 105B / Bulbul call, and `status='uncertain'` on timeouts so uncertain spend still counts toward the daily cap.
+- **Search privacy (`index.html`):** Defaults to `include_samples=false` with an explicit **`Include examples`** checkbox.
+- **Tests:** Added `tests/test_audit_regressions.py` and `tests/test_hardening.py`. Updated `.github/workflows/check.yml`.
+- **Playwright:** Not installed in this environment (`playwright_py: False`), so automated browser screenshots & axe-core runs were **not** executed and are reported honestly as pending.
