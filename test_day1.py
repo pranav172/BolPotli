@@ -23,12 +23,25 @@ class Core(unittest.TestCase):
         self.assertNotIn('innerHTML',s)
 class Local(unittest.TestCase):
     def setUp(self):
+        import tempfile
+        from bolpotli.db import Database
+        from bolpotli.storage import LocalBlobStore
+        from bolpotli.service import BolPotliService
+        from bolpotli.sarvam import SarvamClient
+        self._tmp=tempfile.TemporaryDirectory()
+        base=pathlib.Path(self._tmp.name)
+        self._db=Database(base/'day1.db')
+        server.reset_service_for_tests(BolPotliService(self._db,LocalBlobStore(base/'blobs'),SarvamClient('')))
+        server.TRANSCRIBE_CACHE.clear()
         self.http=server.ThreadingHTTPServer(('127.0.0.1',0),server.App)
         threading.Thread(target=self.http.serve_forever,daemon=True).start()
         self.client=http.client.HTTPConnection(*self.http.server_address,timeout=5)
         self.h={'Host':server.HOST,'Origin':'http://'+server.HOST,'Content-Type':'audio/webm','X-BolPotli':'1'}
     def tearDown(self):
         self.client.close();self.http.shutdown();self.http.server_close()
+        server.reset_service_for_tests(None)
+        self._db.close()
+        self._tmp.cleanup()
     def send(self,headers):
         self.client.request('POST','/transcribe',body=b'clip',headers=headers)
         r=self.client.getresponse()

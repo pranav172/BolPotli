@@ -2,13 +2,14 @@
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>BolPotli · बोलपोटली</title>
 <style>
 :root{
   --paper:#FAF9F6;
+  --surface:#FFFFFF;
   --ink:#22231F;
-  --muted:#676962;
+  --muted:#60625B;
   --accent:#AB3F1D;
   --on-accent:#FFFFFF;
   --selected:#F8EAE1;
@@ -16,9 +17,14 @@
   --divider:#E4E3DC;
   --wave:#C8C9C0;
   --focus:#00685E;
+  --danger:#93232C;
+  --radius:12px;
+  --font-serif:Georgia,"Times New Roman",serif;
+  --font-sans:system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari","Nirmala UI",sans-serif;
 }
 :root[data-theme="dark"]{
   --paper:#171816;
+  --surface:#222320;
   --ink:#F6F4EE;
   --muted:#BDBFB6;
   --accent:#FFAA86;
@@ -28,596 +34,614 @@
   --divider:#393B35;
   --wave:#73776D;
   --focus:#82E2D3;
+  --danger:#FFB9B9;
 }
 *{box-sizing:border-box}
 html,body{
-  margin:0;padding:0;
-  background:var(--paper);
-  color:var(--ink);
-  font:16px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari","Nirmala UI",sans-serif;
-  overflow-x:hidden;
+  margin:0;padding:0;height:100%;
+  background:var(--paper);color:var(--ink);
+  font:16px/1.5 var(--font-sans);
+  overflow:hidden;
 }
 .skip{
-  position:absolute;left:-9999px;background:var(--paper);color:var(--ink);
-  padding:10px 14px;border:2px solid var(--focus);border-radius:8px;z-index:50;
+  position:absolute;left:-9999px;background:var(--surface);color:var(--ink);
+  padding:12px 16px;border:2px solid var(--focus);border-radius:8px;z-index:100;
 }
 .skip:focus{left:12px;top:12px}
 .sr-only{
   position:absolute;width:1px;height:1px;padding:0;margin:-1px;
   overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;
 }
-*:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+*:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 [hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
 
-/* Full-screen calm workspace — capped at 1440px */
-.app-frame{
-  width:min(100%,1440px);
-  min-height:100vh;
-  margin:0 auto;
-  border:none;
-  border-radius:0;
-  padding:20px 32px 48px;
-  background:var(--paper);
+/* 100dvh app shell: header | scrollable content | dedicated mobile bottom nav (never overlays content) */
+.app-shell{
+  height:100dvh;
+  width:100%;
   display:flex;
   flex-direction:column;
-  gap:20px;
+  background:var(--paper);
 }
 
 /* Header */
 .app-header{
-  width:100%;
-  display:flex;
-  align-items:center;
-  flex-wrap:wrap;
-  gap:8px 10px;
-  padding-bottom:16px;
-  border-bottom:1px solid var(--divider);
-}
-.brand{
-  display:inline-flex;
-  align-items:center;
-  gap:8px;
-  background:transparent;
-  border:none;
-  padding:0;
-  cursor:pointer;
-  color:var(--ink);
-  text-decoration:none;
   flex-shrink:0;
+  border-bottom:1px solid var(--divider);
+  background:var(--paper);
 }
-.brand svg{width:30px;height:34px;flex-shrink:0}
-.brand-name{
-  font-size:1.3rem;
-  font-weight:700;
-  letter-spacing:-0.6px;
-  line-height:1;
-}
-.brand-hi{
-  font-size:14px;
-  color:var(--muted);
-  line-height:1.2;
-}
-.theme-btn{
-  margin-left:auto;
-  width:40px;height:40px;
-  min-width:40px;
-  border:none;border-radius:10px;
-  background:transparent;
-  color:var(--ink);
-  display:inline-flex;align-items:center;justify-content:center;
-  cursor:pointer;
-  padding:0;
-}
-.theme-btn:hover{background:var(--followup)}
-.record-btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:5px;
-  padding:12px;
-  border-radius:12px;
-  border:none;
-  background:var(--accent);
-  color:var(--on-accent);
-  font-size:14px;
-  font-weight:500;
-  line-height:1;
-  cursor:pointer;
-  white-space:nowrap;
-}
-.record-btn:hover{opacity:0.92}
-
-/* Main stack — wide split on desktop, single column on tablet/phone */
-.main-shell{
-  width:100%;
-  flex:1;
-  display:grid;
-  grid-template-columns:312px 1px minmax(0,1fr);
-  gap:0 36px;
-  align-items:start;
-}
-.shell-divider{
-  background:var(--divider);
-  align-self:stretch;
-  min-height:calc(100vh - 140px);
-}
-.desktop-sidebar{
-  display:flex;
-  flex-direction:column;
-  gap:16px;
-  min-width:0;
-}
-.desktop-sidebar h2{
-  font-size:18px;
-  font-weight:600;
-  margin:0;
-}
-.view-stack{display:flex;flex-direction:column;gap:20px;min-width:0}
-
-/* Full-width waveform breathing room on large screens */
-.wave-svg{width:100%;height:64px;display:block;cursor:pointer}
-
-/* Back link (only needed on mobile/tablet where sidebar collapses) */
-.back-btn{
-  display:none;
-  align-self:flex-start;
-  align-items:center;gap:4px;
-  background:transparent;border:none;padding:4px 0;
-  color:var(--muted);font-size:14px;cursor:pointer;
-}
-.back-btn:hover{color:var(--ink)}
-
-/* Meta + Title */
-.meta-row{
-  display:flex;align-items:center;justify-content:space-between;gap:12px;
-  font-size:14px;color:var(--muted);
-}
-.sample-tag{
-  font-size:13px;font-weight:500;color:var(--ink);
-  background:var(--followup);
-  padding:2px 10px;border-radius:6px;
-}
-.detail-title{
-  font-family:Georgia,"Times New Roman",serif;
-  font-weight:400;
-  font-size:clamp(2.25rem,3vw,2.75rem);
-  line-height:1.2;
-  letter-spacing:-0.8px;
-  margin:0;
-  overflow-wrap:anywhere;
-}
-.inline-meta-bar{
-  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;
-}
-.inline-edit{
-  padding:6px 10px;border-radius:8px;border:1px solid transparent;
-  background:transparent;color:var(--muted);font-size:14px;width:auto;min-width:110px;
-}
-.inline-edit:hover,.inline-edit:focus{
-  border-color:var(--divider);background:var(--surface,var(--paper));color:var(--ink);
-}
-.detail-search-bar{
-  display:flex;gap:8px;align-items:center;margin-bottom:4px;
-}
-.search-results-panel{
-  background:var(--followup);border-radius:12px;padding:14px;
-  display:flex;flex-direction:column;gap:10px;
-}
-.search-state-badge{
-  display:inline-flex;align-items:center;font-size:12px;font-weight:600;
-  padding:2px 8px;border-radius:999px;background:var(--selected);color:var(--accent);
-}
-.search-hit{
-  display:flex;flex-direction:column;gap:4px;padding:10px;
-  border-radius:8px;background:var(--paper);border:1px solid var(--divider);
-}
-.low-mic-warn{
-  font-size:13px;color:var(--accent);font-weight:500;
-  background:var(--selected);padding:8px 12px;border-radius:8px;margin:0;
-}
-.api-pill{
-  font-size:12px;font-weight:500;color:var(--muted);
-  background:var(--followup);padding:4px 10px;border-radius:999px;
-  font-variant-numeric:tabular-nums;white-space:nowrap;
-}
-.gain-row{
-  display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);
-}
-.gain-btn{
-  padding:4px 10px;border-radius:999px;border:1px solid var(--divider);
-  background:transparent;color:var(--muted);font-size:12px;font-weight:500;cursor:pointer;
-}
-.gain-btn[aria-pressed="true"]{
-  background:var(--ink);color:var(--paper);border-color:var(--ink);
-}
-.search-input{
-  width:100%;padding:10px 12px;border-radius:10px;
-  border:1px solid var(--divider);background:var(--paper);color:var(--ink);
-  font-size:14px;
-}
-.meta-input{
-  width:100%;padding:10px 12px;border-radius:10px;
-  border:1px solid var(--divider);background:var(--paper);color:var(--ink);
-  font-size:15px;
-}
-.mobile-rec-bar{
-  display:none;position:fixed;left:0;right:0;bottom:0;z-index:20;
-  padding:12px 20px calc(12px + env(safe-area-inset-bottom));
-  background:var(--paper);border-top:1px solid var(--divider);
-  justify-content:center;
-}
-.mobile-rec-bar .record-btn{width:100%;max-width:340px;padding:14px 20px;font-size:15px}
-
-/* Audio & 68-bar SVG waveform */
-.audio-row{
+.header-inner{
+  max-width:1280px;margin:0 auto;
+  padding:12px 24px;
   display:flex;align-items:center;gap:12px;
 }
-.play-disc{
+.brand{
+  display:inline-flex;align-items:center;gap:8px;
+  background:transparent;border:none;padding:0;cursor:pointer;
+  color:var(--ink);min-height:48px;flex-shrink:0;
+}
+.brand svg{width:28px;height:32px;flex-shrink:0}
+.brand-name{font-size:1.3rem;font-weight:700;letter-spacing:-0.5px;line-height:1}
+.brand-hi{font-size:14px;color:var(--muted)}
+
+/* Desktop top navigation */
+.desktop-nav{
+  display:flex;align-items:center;gap:6px;margin-left:16px;
+}
+.nav-pill{
+  min-height:48px;padding:0 16px;border-radius:10px;border:none;
+  background:transparent;color:var(--muted);font-size:16px;font-weight:500;
+  cursor:pointer;display:inline-flex;align-items:center;gap:8px;
+}
+.nav-pill:hover{background:var(--followup);color:var(--ink)}
+.nav-pill[aria-current="page"]{color:var(--ink);background:var(--selected);font-weight:600}
+.nav-pill-record{
+  background:var(--accent);color:var(--on-accent);font-weight:600;
+}
+.nav-pill-record:hover{opacity:0.92;background:var(--accent);color:var(--on-accent)}
+
+.header-tools{margin-left:auto;display:flex;align-items:center;gap:4px}
+.icon-btn{
   width:48px;height:48px;min-width:48px;
-  border-radius:50%;
-  border:none;
-  background:var(--ink);
-  color:var(--paper);
-  display:inline-flex;align-items:center;justify-content:center;
-  cursor:pointer;padding:0;
+  border:none;border-radius:10px;background:transparent;color:var(--ink);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
 }
-.play-disc:hover{opacity:0.9}
+.icon-btn:hover{background:var(--followup)}
+
+/* Compact budget warning banner (only shown when spend >= 80% of daily cap) */
+.budget-warn{
+  flex-shrink:0;background:var(--selected);color:var(--accent);
+  border-bottom:1px solid var(--divider);
+  padding:8px 24px;font-size:14px;font-weight:500;text-align:center;
+}
+
+/* Scrollable main region */
+.app-scroll{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+}
+.page-wrap{
+  max-width:960px;margin:0 auto;
+  padding:28px 24px 40px;
+  display:flex;flex-direction:column;gap:20px;
+}
+.page-wrap.narrow{max-width:640px}
+
+/* Headings & text */
+.page-title{
+  font-family:var(--font-serif);font-weight:400;
+  font-size:clamp(2rem,4vw,2.6rem);line-height:1.2;letter-spacing:-0.6px;margin:0;
+  overflow-wrap:anywhere;
+}
+.section-label{font-size:14px;font-weight:600;color:var(--muted);margin:0}
+.meta-line{font-size:14px;color:var(--muted);margin:0}
+
+/* Search & controls */
+.search-input,.text-input,select.text-input,textarea.text-input{
+  width:100%;min-height:48px;padding:10px 14px;
+  border-radius:10px;border:1px solid var(--divider);
+  background:var(--surface);color:var(--ink);font-size:16px;
+}
+textarea.text-input{min-height:120px;line-height:1.6;resize:vertical}
+.chip-row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{
+  min-height:44px;padding:0 16px;border-radius:999px;
+  border:1px solid var(--divider);background:transparent;color:var(--muted);
+  font-size:15px;font-weight:500;cursor:pointer;
+}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+
+/* Buttons */
+.btn-primary{
+  min-height:48px;padding:0 20px;border-radius:12px;border:none;
+  background:var(--accent);color:var(--on-accent);
+  font-size:16px;font-weight:600;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+}
+.btn-primary:hover:not(:disabled){opacity:0.92}
+.btn-dark{
+  min-height:48px;padding:0 20px;border-radius:12px;border:none;
+  background:var(--ink);color:var(--paper);
+  font-size:16px;font-weight:600;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+}
+.btn-dark:disabled,.btn-primary:disabled{opacity:0.5;cursor:default}
+.btn-outline{
+  min-height:48px;padding:0 16px;border-radius:12px;
+  border:1px solid var(--divider);background:transparent;color:var(--ink);
+  font-size:16px;font-weight:500;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+}
+.btn-outline:hover{background:var(--followup)}
+.btn-link{
+  background:transparent;border:none;padding:8px 0;min-height:48px;
+  color:var(--accent);font-size:15px;font-weight:600;cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;text-decoration:underline;
+}
+.btn-danger{color:var(--danger);border-color:var(--danger)}
+
+/* Memory list rows */
+.mem-list{display:flex;flex-direction:column}
+.mem-row{
+  display:flex;align-items:center;gap:14px;padding:14px 10px;
+  border-bottom:1px solid var(--divider);border-radius:8px;
+}
+.mem-row:hover{background:var(--selected)}
+.mem-play{
+  width:48px;height:48px;min-width:48px;border-radius:50%;border:none;
+  background:var(--ink);color:var(--paper);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+}
+.mem-info{
+  flex:1;min-width:0;background:transparent;border:none;padding:0;
+  text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;
+}
+.mem-title{font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.mem-sub{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.mem-dur{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+.sample-tag{
+  font-size:14px;font-weight:500;color:var(--ink);
+  background:var(--followup);padding:2px 10px;border-radius:6px;
+}
+
+/* Empty state */
+.empty-state{
+  padding:40px 24px;border-radius:16px;background:var(--followup);
+  display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;
+}
+.empty-state h2{font-family:var(--font-serif);font-weight:400;font-size:1.75rem;margin:0}
+.empty-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+
+/* Expandable examples */
+details.examples-box{border-top:1px solid var(--divider);padding-top:16px}
+details.examples-box summary{
+  min-height:48px;display:flex;align-items:center;justify-content:space-between;
+  font-size:16px;font-weight:600;cursor:pointer;list-style:none;
+}
+details.examples-box summary::-webkit-details-marker{display:none}
+
+/* Detail & waveform */
+.back-btn{
+  align-self:flex-start;min-height:48px;padding:0 4px 0 0;
+  background:transparent;border:none;color:var(--muted);font-size:15px;
+  display:inline-flex;align-items:center;gap:4px;cursor:pointer;
+}
+.back-btn:hover{color:var(--ink)}
+.audio-row{display:flex;align-items:center;gap:14px}
+.play-disc{
+  width:52px;height:52px;min-width:52px;border-radius:50%;border:none;
+  background:var(--ink);color:var(--paper);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+}
 .wave-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.wave-svg{width:100%;height:52px;display:block;cursor:pointer}
-.wave-times{
-  display:flex;justify-content:space-between;align-items:center;
-  font-size:13px;font-variant-numeric:tabular-nums;line-height:1;
-}
-.wave-elapsed{color:var(--accent)}
+.wave-svg{width:100%;height:60px;display:block;cursor:pointer}
+.wave-times{display:flex;justify-content:space-between;font-size:14px;font-variant-numeric:tabular-nums}
+.wave-elapsed{color:var(--accent);font-weight:500}
 .wave-total{color:var(--muted)}
+.control-strip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.seg-btn{
+  min-height:40px;padding:0 12px;border-radius:999px;
+  border:1px solid var(--divider);background:transparent;color:var(--muted);
+  font-size:14px;font-weight:500;cursor:pointer;
+}
+.seg-btn[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 
-/* Tabs */
-.tabs{display:flex;gap:20px;align-items:center}
+/* Tabs & transcript rows */
+.tabs{display:flex;gap:24px;border-bottom:1px solid var(--divider)}
 .tab-btn{
-  height:44px;padding:0;margin:0;
-  background:transparent;border:none;border-bottom:2px solid transparent;
-  font-size:16px;font-weight:500;color:var(--muted);
-  cursor:pointer;
+  min-height:48px;padding:0;background:transparent;border:none;
+  border-bottom:2px solid transparent;font-size:16px;font-weight:500;
+  color:var(--muted);cursor:pointer;margin-bottom:-1px;
 }
-.tab-btn[aria-selected="true"]{
-  color:var(--ink);font-weight:600;border-bottom-color:var(--accent);
-}
-
-/* Step / transcript rows */
-.step-list{display:flex;flex-direction:column;gap:4px}
+.tab-btn[aria-selected="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+.step-list{display:flex;flex-direction:column;gap:6px}
 .step-row{
-  width:100%;
-  display:flex;align-items:flex-start;gap:12px;
-  padding:12px;
-  border-radius:8px;
-  border:none;
-  background:transparent;
-  text-align:left;
-  cursor:pointer;
+  width:100%;display:flex;align-items:flex-start;gap:12px;
+  padding:14px;border-radius:10px;border:none;background:transparent;
+  text-align:left;cursor:pointer;
 }
 .step-row:hover{background:var(--followup)}
 .step-row[aria-current="true"]{background:var(--selected)}
-.step-time{
-  font-size:13px;font-variant-numeric:tabular-nums;line-height:24px;
-  color:var(--muted);flex-shrink:0;min-width:34px;
-}
-.step-row[aria-current="true"] .step-time{color:var(--accent)}
-.step-text{flex:1;min-width:0;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
-.step-main{display:block;font-weight:400}
-.step-row[aria-current="true"] .step-main{font-weight:550}
-.step-sub{
-  display:block;font-size:14px;color:var(--muted);margin-top:4px;line-height:1.5;font-weight:400;
-}
-.step-wave{
-  width:16px;height:16px;flex-shrink:0;margin-top:4px;
-  color:var(--accent);display:none;
-}
-.step-row[aria-current="true"] .step-wave{display:inline-flex}
+.step-time{font-size:14px;font-variant-numeric:tabular-nums;color:var(--muted);min-width:40px;flex-shrink:0}
+.step-row[aria-current="true"] .step-time{color:var(--accent);font-weight:600}
+.step-text{flex:1;min-width:0;font-size:18px;line-height:1.55;overflow-wrap:anywhere}
+.step-sub{display:block;font-size:15px;color:var(--muted);margin-top:4px}
 
-/* Follow-up card (flat, no border, no shadow) */
+/* Follow-up card */
 .followup{
-  background:var(--followup);
-  border-radius:12px;
-  padding:16px;
+  background:var(--followup);border-radius:14px;padding:18px;
   display:flex;flex-direction:column;gap:12px;
 }
-.fu-caption{
-  display:inline-flex;align-items:center;gap:8px;
-  font-size:14px;color:var(--muted);
-}
-.fu-hi{margin:0;font-size:16px;font-weight:700;line-height:1.5}
-.fu-en{margin:0;font-size:14px;color:var(--muted);line-height:1.5}
-.fu-actions{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
-.fu-record-btn{
-  display:inline-flex;align-items:center;gap:8px;
-  padding:10px 16px;border-radius:10px;border:none;
-  background:var(--ink);color:var(--paper);
-  font-size:14px;font-weight:600;cursor:pointer;min-height:42px;
-}
-.fu-record-btn:hover{opacity:0.9}
-.fu-skip-btn{
-  background:transparent;border:none;padding:8px 0;
-  color:var(--muted);font-size:14px;font-weight:500;cursor:pointer;min-height:42px;
-}
-.fu-skip-btn:hover{color:var(--ink)}
-.fu-confirm{font-size:14px;color:var(--ink);margin:0}
-.fu-link-btn{
-  background:transparent;border:none;padding:0;color:var(--accent);
-  font-size:14px;font-weight:600;cursor:pointer;text-decoration:underline;
-}
+.fu-hi{margin:0;font-size:18px;font-weight:700;line-height:1.5}
+.fu-en{margin:0;font-size:15px;color:var(--muted)}
+.fu-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 
-/* Library list */
-.lib-section-label{font-size:13px;font-weight:600;color:var(--muted);margin:4px 0 0}
-.lib-list{display:flex;flex-direction:column;gap:4px}
-.lib-row{
-  width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding:12px;border-radius:8px;border:none;background:transparent;
-  text-align:left;cursor:pointer;border-bottom:1px solid var(--divider);
+/* Recording screen */
+.rec-stage{
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+  gap:16px;padding:24px 0;
 }
-.lib-row:last-child{border-bottom:none}
-.lib-row:hover{background:var(--selected)}
-.lib-row-info{display:flex;flex-direction:column;gap:2px;min-width:0}
-.lib-row-title{font-size:16px;font-weight:600;overflow-wrap:anywhere}
-.lib-row-meta{font-size:13px;color:var(--muted)}
-.lib-row-dur{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
-
-/* Record & Answer view */
-.rec-panel{display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;text-align:center}
-.rec-consent{font-size:14px;color:var(--muted);margin:0}
-.rec-clock{font-size:2rem;font-weight:600;font-variant-numeric:tabular-nums;margin:0}
-.mic-disc{
-  width:72px;height:72px;border-radius:50%;border:none;
+.rec-timer-big{
+  font-size:clamp(3.2rem,10vw,4rem);font-weight:600;line-height:1;
+  font-variant-numeric:tabular-nums;margin:0;
+}
+.rec-badge{
+  display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--accent);
+}
+.rec-dot{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.mic-circle{
+  width:88px;height:88px;border-radius:50%;border:none;
   background:var(--accent);color:var(--on-accent);
   display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
 }
-.mic-disc:hover{opacity:0.92}
-.rec-state{font-size:15px;font-weight:500;margin:0}
-.rec-limit{font-size:13px;color:var(--muted);margin:0}
-.rec-controls{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;width:100%}
-.rec-btn-secondary{
-  padding:10px 16px;border-radius:10px;border:1px solid var(--divider);
-  background:transparent;color:var(--ink);font-size:14px;cursor:pointer;min-height:42px;
+.mic-circle.stop{background:var(--ink);color:var(--paper)}
+.signal-pill{
+  font-size:14px;font-weight:500;padding:6px 14px;border-radius:999px;
+  background:var(--followup);color:var(--ink);
 }
-.rec-btn-secondary:hover{background:var(--followup)}
-.rec-textarea{
-  width:100%;min-height:110px;padding:10px 12px;border-radius:10px;
-  border:1px solid var(--divider);background:var(--paper);color:var(--ink);
-  font-size:15px;line-height:1.5;resize:vertical;
-}
-.consent-line{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);text-align:left;cursor:pointer}
-.consent-line input{width:18px;height:18px;accent-color:var(--accent)}
+.signal-pill.low{background:var(--selected);color:var(--accent)}
+.rec-btn-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 
-/* Tablet & phone: collapse sidebar cleanly to single full-width column */
-@media(max-width:959px){
-  .app-frame{padding:16px 24px 108px;gap:16px}
-  .main-shell{display:block}
-  .desktop-sidebar,.shell-divider{display:none}
-  .back-btn{display:inline-flex}
-  .wave-svg{height:52px}
-  body:not([data-recording="true"]):not([data-view="record"]) .mobile-rec-bar{display:flex}
+/* Search result card */
+.search-hit{
+  background:var(--surface);border:1px solid var(--divider);border-radius:12px;
+  padding:16px;display:flex;flex-direction:column;gap:6px;
 }
-@media(max-width:560px){
-  .api-pill{order:3;margin-left:0!important;font-size:11px;padding:3px 8px}
-  .theme-btn{margin-left:auto!important}
+.state-badge{
+  display:inline-flex;align-self:flex-start;font-size:14px;font-weight:600;
+  padding:3px 10px;border-radius:999px;background:var(--selected);color:var(--accent);
 }
-@media(max-width:650px){
-  .app-frame{padding:16px 16px 108px}
-  .detail-title{font-size:clamp(1.75rem,6vw,2rem)}
+.field-group{display:flex;flex-direction:column;gap:6px}
+.field-label{font-size:14px;font-weight:600;color:var(--muted)}
+.check-line{display:flex;align-items:center;gap:10px;min-height:48px;font-size:15px;cursor:pointer}
+.check-line input{width:22px;height:22px;accent-color:var(--accent)}
+.usage-card{
+  background:var(--surface);border:1px solid var(--divider);border-radius:14px;
+  padding:20px;display:flex;flex-direction:column;gap:10px;
 }
-/* Narrow header adjustments at <=370px */
+
+/* Dedicated Mobile Bottom Navigation Row (never overlays content, hidden during recording) */
+.bottom-nav{
+  display:none;
+  flex-shrink:0;
+  border-top:1px solid var(--divider);
+  background:var(--paper);
+  padding:8px 16px calc(8px + env(safe-area-inset-bottom));
+}
+.bottom-nav-inner{
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;
+}
+.bnav-item{
+  min-height:48px;border:none;background:transparent;color:var(--muted);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font-size:14px;font-weight:500;cursor:pointer;border-radius:10px;
+}
+.bnav-item[aria-current="page"]{color:var(--ink);font-weight:600}
+.bnav-mic{
+  width:56px;height:56px;border-radius:50%;border:none;
+  background:var(--accent);color:var(--on-accent);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+}
+
+@media(max-width:767px){
+  .desktop-nav{display:none}
+  .header-inner{padding:10px 16px}
+  .page-wrap{padding:20px 16px 32px}
+  body:not([data-recording="true"]) .bottom-nav{display:block}
+}
 @media(max-width:370px){
   .brand-hi{display:none}
-  .record-btn{padding:10px}
-  .app-frame{padding:12px 12px 108px}
+}
+@media(prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
 }
 @media(forced-colors:active){
-  .record-btn,.play-disc,.fu-record-btn,.step-row[aria-current="true"]{border:2px solid ButtonText}
+  button,.chip,.seg-btn{border:2px solid ButtonText}
 }
 </style>
 </head>
-<body>
-<a href="#main-content" class="skip">Skip to main content</a>
+<body data-view="library">
+<a href="#app-scroll" class="skip">Skip to main content</a>
 
-<div class="app-frame">
+<div class="app-shell">
   <!-- Header -->
   <header class="app-header">
-    <button type="button" class="brand" id="brand-btn" aria-label="BolPotli home">
-      <svg aria-hidden="true" width="30" height="34" viewBox="0 0 34 38">
-        <path fill="var(--accent)" d="M8 2Q17 6 26 2L22 11Q38 31 23 35Q17 37 11 35Q-4 31 12 11Z"/>
-        <path d="M9 11h16M10 24v-5m5 9V16m5 10v-8m5 6v-4" stroke="#FAF9F6" stroke-width="2.3" stroke-linecap="round"/>
-      </svg>
-      <span class="brand-name">BolPotli</span>
-      <span class="brand-hi" lang="hi">बोलपोटली</span>
-    </button>
+    <div class="header-inner">
+      <button type="button" class="brand" id="brand-btn" aria-label="BolPotli library">
+        <svg aria-hidden="true" viewBox="0 0 34 38">
+          <path fill="var(--accent)" d="M8 2Q17 6 26 2L22 11Q38 31 23 35Q17 37 11 35Q-4 31 12 11Z"/>
+          <path d="M9 11h16M10 24v-5m5 9V16m5 10v-8m5 6v-4" stroke="#FAF9F6" stroke-width="2.3" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-name">BolPotli</span>
+        <span class="brand-hi" lang="hi">बोलपोटली</span>
+      </button>
 
-    <span id="api-counter" class="api-pill" style="margin-left:auto" title="Live Sarvam API calls made in this server session">0 API calls</span>
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <button type="button" class="nav-pill" id="dnav-library" aria-current="page">Library</button>
+        <button type="button" class="nav-pill" id="dnav-ask">Ask</button>
+        <button type="button" class="nav-pill nav-pill-record" id="dnav-record">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+          <span>Record</span>
+        </button>
+      </nav>
 
-    <button type="button" class="theme-btn" id="theme-btn" style="margin-left:0" aria-label="Switch to dark mode"></button>
+      <div class="header-tools">
+        <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch to dark mode"></button>
+        <button type="button" class="icon-btn" id="settings-btn" aria-label="Settings and usage">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </div>
   </header>
 
-  <main id="main-content" class="main-shell" tabindex="-1">
-    <!-- Mounted live status region (Day 1 contract) -->
+  <div id="budget-warn" class="budget-warn" hidden></div>
+
+  <!-- Scrollable main content -->
+  <main id="app-scroll" class="app-scroll" tabindex="-1">
     <div id="status" role="status" aria-live="polite" aria-atomic="true" class="sr-only">BolPotli ready.</div>
 
-    <!-- DESKTOP LEFT SIDEBAR: Always visible >= 960px -->
-    <aside class="desktop-sidebar" aria-label="All recordings">
-      <button type="button" class="record-btn" id="sidebar-record-btn" style="width:100%;padding:14px 16px;font-size:15px;min-height:52px">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-        <span>New recording</span>
-      </button>
-      <label for="sb-search" class="sr-only">Search recordings</label>
-      <input type="search" id="sb-search" class="search-input" placeholder="Search recordings or phrases">
-      <div id="sb-personal-wrap" hidden>
-        <div class="lib-section-label">Your recordings</div>
-        <div id="sb-personal-list" class="lib-list"></div>
+    <!-- DESTINATION 1: LIBRARY HOME -->
+    <section id="view-library" class="page-wrap" aria-labelledby="lib-heading">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <h1 id="lib-heading" class="page-title">Your memories</h1>
+        <span id="lib-count" class="meta-line"></span>
       </div>
-      <div>
-        <div class="lib-section-label">Examples</div>
-        <div id="sb-examples-list" class="lib-list"></div>
+
+      <label for="lib-search" class="sr-only">Search your memories</label>
+      <input type="search" id="lib-search" class="search-input" placeholder="Search your memories…">
+
+      <div class="chip-row" role="group" aria-label="Filter by category">
+        <button type="button" class="chip" data-cat="all" aria-pressed="true">All</button>
+        <button type="button" class="chip" data-cat="recipe" aria-pressed="false">Recipes</button>
+        <button type="button" class="chip" data-cat="story" aria-pressed="false">Stories</button>
+        <button type="button" class="chip" data-cat="skill" aria-pressed="false">Skills</button>
       </div>
-    </aside>
 
-    <div class="shell-divider" aria-hidden="true"></div>
-
-    <!-- RIGHT WORKSPACE: Prominent Search + Detail / List / Record -->
-    <div style="min-width:0;width:100%;display:flex;flex-direction:column;gap:14px">
-    <!-- Phase 2: Prominent zero-cost grounded multilingual search above detail view -->
-    <form id="global-search-form" class="detail-search-bar" role="search" aria-label="Search all recordings" style="flex-wrap:wrap">
-      <label for="global-search-input" class="sr-only">Ask or search recordings (Hindi, English, or Romanized Hindi)</label>
-      <input type="search" id="global-search-input" class="search-input" style="flex:1;min-width:200px" placeholder='Ask or search — e.g. "When to add cumin?", "Maa ne jeera kab dalne ko kaha tha?"'>
-      <label class="consent-line" style="font-size:13px;white-space:nowrap">
-        <input type="checkbox" id="search-include-samples">
-        <span>Include examples</span>
-      </label>
-      <button type="submit" class="rec-btn-secondary" style="white-space:nowrap">Search</button>
-      <button type="button" class="fu-skip-btn" id="global-search-clear" hidden style="white-space:nowrap">Clear</button>
-    </form>
-    <div id="global-search-results" class="search-results-panel" hidden></div>
-
-    <!-- VIEW 1: DETAIL (Initial state: Aloo chokha, Recipe tab, Row 2 active at 0:08) -->
-    <div id="view-detail" class="view-stack">
-      <button type="button" class="back-btn" id="back-to-list-btn">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-        <span>All recordings</span>
-      </button>
-
-      <div>
-        <div class="meta-row">
-          <span id="detail-meta">Maa · Hindi · 25 Dec</span>
-          <span id="detail-sample-tag" class="sample-tag">Sample</span>
-        </div>
-        <h1 id="detail-title" class="detail-title">Aloo chokha</h1>
-        <div class="inline-meta-bar" id="inline-meta-bar" hidden>
-          <label for="inline-title" class="sr-only">Rename recording</label>
-          <input type="text" id="inline-title" class="inline-edit" placeholder="Title">
-          <label for="inline-speaker" class="sr-only">Edit speaker</label>
-          <input type="text" id="inline-speaker" class="inline-edit" placeholder="Speaker">
-          <label for="inline-kind" class="sr-only">Recording type</label>
-          <select id="inline-kind" class="inline-edit">
-            <option value="recipe">Recipe</option>
-            <option value="skill">Skill</option>
-            <option value="story">Story</option>
-            <option value="message">Message</option>
-            <option value="plain">Plain note</option>
-          </select>
-          <button type="button" class="gain-btn" id="inline-save-meta">Save details</button>
-          <button type="button" class="gain-btn" id="organise-105b-btn">Organise steps</button>
+      <div id="personal-empty" class="empty-state" hidden>
+        <h2>Whose voice would you like to keep?</h2>
+        <p class="meta-line" style="font-size:16px">Save a family recipe, story, or everyday tip in their own voice.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn-primary" id="empty-record-btn">Record your first memory</button>
+          <button type="button" class="btn-outline" id="empty-examples-btn">Explore examples</button>
         </div>
       </div>
 
-      <!-- Audio player + 68-bar SVG waveform -->
-      <div class="audio-row" id="audio-row">
-        <button type="button" class="play-disc" id="play-btn" aria-label="Play audio">
-          <svg id="play-wave-svg" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>
+      <div id="personal-list" class="mem-list"></div>
+
+      <details id="examples-section" class="examples-box">
+        <summary>
+          <span>Examples</span>
+          <span class="meta-line">Sample recordings</span>
+        </summary>
+        <div id="examples-list" class="mem-list" style="margin-top:8px"></div>
+      </details>
+    </section>
+
+    <!-- DESTINATION 2: RECORD -->
+    <section id="view-record" class="page-wrap narrow" hidden aria-labelledby="rec-heading">
+      <h1 id="rec-heading" class="page-title">Record a memory</h1>
+
+      <!-- Ready / Active state -->
+      <div id="rec-capture" class="rec-stage">
+        <p class="meta-line" id="rec-privacy" style="font-size:16px">Ask before recording someone.</p>
+        <div class="rec-badge" id="rec-indicator" hidden><span class="rec-dot" aria-hidden="true"></span><span id="rec-indicator-text">Recording</span></div>
+        <p class="rec-timer-big" id="rec-timer">00:00</p>
+        <p class="meta-line" id="rec-remaining">Up to 25 seconds</p>
+
+        <svg id="live-wave-svg" class="wave-svg" style="max-width:440px" viewBox="0 0 270 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <span class="signal-pill" id="signal-pill" hidden>Waiting for voice…</span>
+
+        <button type="button" class="mic-circle" id="rec-main-btn" aria-label="Start recording">
+          <svg id="rec-main-icon" aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
         </button>
-        <div class="wave-col">
-          <svg id="wave-svg" class="wave-svg" viewBox="0 0 270 52" preserveAspectRatio="none" role="img" aria-label="Audio waveform"></svg>
-          <div class="wave-times">
-            <span class="wave-elapsed" id="wave-elapsed">0:08</span>
-            <span class="wave-total" id="wave-total">0:24</span>
+        <p id="rec-action-label" style="margin:0;font-weight:600">Start recording</p>
+
+        <div class="rec-btn-row" id="rec-active-controls" hidden>
+          <button type="button" class="btn-outline" id="rec-pause-btn">Pause</button>
+          <button type="button" class="btn-outline btn-danger" id="rec-discard-btn">Discard</button>
+        </div>
+
+        <div id="rec-import-wrap" style="display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:8px">
+          <button type="button" class="btn-outline" id="rec-import-btn">Import audio</button>
+          <span class="meta-line">WAV, MP3, WebM, Ogg, AAC or M4A · max 30s / 6 MiB</span>
+          <input type="file" id="import-input" accept="audio/*" hidden>
+        </div>
+      </div>
+
+      <!-- Review state -->
+      <div id="rec-review" hidden style="display:flex;flex-direction:column;gap:16px">
+        <div class="audio-row">
+          <button type="button" class="play-disc" id="rev-play-btn" aria-label="Play recorded clip"></button>
+          <div class="wave-col">
+            <svg id="rev-wave-svg" class="wave-svg" viewBox="0 0 270 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="wave-times">
+              <span class="wave-elapsed" id="rev-elapsed">0:00</span>
+              <span class="wave-total" id="rev-total">0:00</span>
+            </div>
           </div>
+          <audio id="review-audio" class="sr-only"></audio>
         </div>
-        <audio controls id="detail-audio" class="sr-only" aria-label="Original recording"></audio>
-      </div>
-      <div class="gain-row" id="gain-row" hidden>
-        <span>Volume</span>
-        <button type="button" class="gain-btn" data-gain="1" aria-pressed="true">Original</button>
-        <button type="button" class="gain-btn" data-gain="2" aria-pressed="false">+6 dB</button>
-        <button type="button" class="gain-btn" data-gain="4" aria-pressed="false">+12 dB</button>
-        <span style="margin-left:10px">Speed</span>
-        <button type="button" class="gain-btn speed-btn" data-speed="0.75" aria-pressed="false">0.75×</button>
-        <button type="button" class="gain-btn speed-btn" data-speed="1" aria-pressed="true">1×</button>
-        <button type="button" class="gain-btn speed-btn" data-speed="1.25" aria-pressed="false">1.25×</button>
-        <button type="button" class="gain-btn speed-btn" data-speed="1.5" aria-pressed="false">1.5×</button>
-      </div>
 
-      <!-- Underlined tabs -->
-      <div class="tabs" role="tablist" aria-label="Recording views">
-        <button type="button" role="tab" class="tab-btn" id="tab-transcript" aria-selected="false">Transcript</button>
-        <button type="button" role="tab" class="tab-btn" id="tab-recipe" aria-selected="true">Recipe</button>
-      </div>
-
-      <!-- Phrase / step rows -->
-      <div id="step-list" class="step-list"></div>
-
-      <!-- Follow-up panel -->
-      <div id="followup-box" class="followup"></div>
-    </div>
-
-    <!-- VIEW 2: ALL RECORDINGS -->
-    <div id="view-list" class="view-stack" hidden>
-      <h1 class="detail-title" style="font-size:2rem;line-height:1.25">All recordings</h1>
-      <div id="personal-wrap" hidden>
-        <div class="lib-section-label">Your recordings</div>
-        <div id="personal-list" class="lib-list"></div>
-      </div>
-      <div>
-        <div class="lib-section-label">Examples</div>
-        <div id="examples-list" class="lib-list"></div>
-      </div>
-    </div>
-
-    <!-- VIEW 3: RECORD / ANSWER -->
-    <div id="view-record" class="view-stack" hidden>
-      <button type="button" class="back-btn" id="record-close-btn">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-        <span id="record-back-label">Return to sample</span>
-      </button>
-
-      <h1 id="record-heading" class="detail-title" style="font-size:2rem;line-height:1.25">New recording</h1>
-
-      <div class="rec-panel" id="rec-capture-panel">
-        <p class="rec-consent" id="rec-consent-msg">Ask before recording someone.</p>
-        <p class="rec-clock" id="rec-clock">00:00</p>
-        <svg id="live-wave-svg" class="wave-svg" style="max-width:420px;height:52px" viewBox="0 0 270 52" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <button type="button" class="mic-disc" id="mic-action-btn" aria-label="Start recording">
-          <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-        </button>
-        <p class="rec-state" id="rec-state">Ready to record</p>
-        <p class="low-mic-warn" id="low-mic-warn" hidden>Low microphone signal detected. Move closer or check your input volume.</p>
-        <p class="rec-limit">Up to 25 seconds · WAV, MP3, WebM, Ogg, AAC or M4A (max 6 MiB)</p>
-        <div class="rec-controls">
-          <button type="button" class="rec-btn-secondary" id="rec-import-btn">Import audio</button>
-          <button type="button" class="rec-btn-secondary" id="rec-cancel-btn">Close</button>
+        <div class="control-strip">
+          <span>Volume</span>
+          <button type="button" class="seg-btn rev-gain" data-gain="1" aria-pressed="true">Original</button>
+          <button type="button" class="seg-btn rev-gain" data-gain="2" aria-pressed="false">+6 dB</button>
+          <button type="button" class="seg-btn rev-gain" data-gain="4" aria-pressed="false">+12 dB</button>
         </div>
-        <input type="file" id="import-input" accept="audio/*" hidden>
-      </div>
 
-      <div id="rec-review-panel" class="view-stack" hidden>
-        <audio controls id="review-audio" style="width:100%" aria-label="Recorded audio preview"></audio>
+        <div class="field-group">
+          <label for="rev-title" class="field-label">Recording title</label>
+          <input type="text" id="rev-title" class="text-input" placeholder="e.g. Maa's tadka">
+        </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-          <div>
-            <label for="review-title-input" style="font-size:13px;color:var(--muted);display:block;margin-bottom:4px">Title</label>
-            <input type="text" id="review-title-input" class="meta-input" placeholder="e.g. Maa's tadka">
+          <div class="field-group">
+            <label for="rev-speaker" class="field-label">Speaker</label>
+            <input type="text" id="rev-speaker" class="text-input" placeholder="e.g. Maa">
           </div>
-          <div>
-            <label for="review-speaker-input" style="font-size:13px;color:var(--muted);display:block;margin-bottom:4px">Speaker</label>
-            <input type="text" id="review-speaker-input" class="meta-input" placeholder="e.g. Maa">
+          <div class="field-group">
+            <label for="rev-kind" class="field-label">Memory type</label>
+            <select id="rev-kind" class="text-input">
+              <option value="recipe">Recipe</option>
+              <option value="story">Story</option>
+              <option value="skill">Skill</option>
+              <option value="message">Message</option>
+              <option value="plain" selected>Plain note</option>
+            </select>
           </div>
         </div>
-        <label class="consent-line">
+
+        <label class="check-line">
           <input type="checkbox" id="sarvam-consent">
-          <span>I have permission to send this clip to Sarvam for transcription.</span>
+          <span>Send this clip to Sarvam for transcription</span>
         </label>
-        <div class="rec-controls" style="justify-content:flex-start">
-          <button type="button" class="fu-record-btn" id="review-save-btn">Save on this device</button>
-          <button type="button" class="rec-btn-secondary" id="review-transcribe-btn" disabled>Transcribe with Saaras</button>
-          <button type="button" class="rec-btn-secondary" id="review-cancel-btn">Cancel</button>
+
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+          <button type="button" class="btn-primary" id="rev-save-btn">Save memory</button>
+          <button type="button" class="btn-outline" id="rev-transcribe-btn" disabled>Transcribe with Saaras</button>
+          <button type="button" class="btn-outline" id="rev-cancel-btn">Discard</button>
         </div>
-        <div id="review-text-wrap" hidden>
-          <label for="text" style="font-size:14px;color:var(--muted);display:block;margin-bottom:4px">Transcript or notes</label>
-          <textarea id="text" class="rec-textarea" dir="auto" placeholder="Your words go here."></textarea>
+
+        <div id="rev-text-wrap" class="field-group" hidden>
+          <label for="text" class="field-label">Transcript</label>
+          <textarea id="text" class="text-input" dir="auto"></textarea>
         </div>
       </div>
-    </div>
-    </div>
-  </main>
-</div>
+    </section>
 
-<!-- Persistent mobile bottom-center Record button (hidden while recording) -->
-<div class="mobile-rec-bar">
-  <button type="button" class="record-btn" id="mobile-record-btn">
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-    <span>New recording</span>
-  </button>
+    <!-- DESTINATION 3: ASK -->
+    <section id="view-ask" class="page-wrap narrow" hidden aria-labelledby="ask-heading">
+      <h1 id="ask-heading" class="page-title">Ask your memories</h1>
+      <p class="meta-line" style="font-size:16px">Search in English, Hindi, or Hinglish. Results link directly back to the original voice.</p>
+
+      <form id="ask-form" style="display:flex;flex-direction:column;gap:12px">
+        <label for="ask-input" class="sr-only">Ask a question</label>
+        <input type="search" id="ask-input" class="search-input" placeholder="Ask a question…">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <label class="check-line" style="min-height:44px">
+            <input type="checkbox" id="ask-include-samples">
+            <span>Include examples</span>
+          </label>
+          <button type="submit" class="btn-dark">Search</button>
+        </div>
+      </form>
+
+      <div id="ask-results" style="display:flex;flex-direction:column;gap:12px"></div>
+    </section>
+
+    <!-- DETAIL VIEW -->
+    <section id="view-detail" class="page-wrap narrow" hidden aria-labelledby="detail-title">
+      <button type="button" class="back-btn" id="detail-back-btn">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        <span>Back to library</span>
+      </button>
+
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px">
+          <span id="detail-meta" class="meta-line"></span>
+          <span id="detail-sample-tag" class="sample-tag" hidden>Sample</span>
+        </div>
+        <h1 id="detail-title" class="page-title"></h1>
+      </div>
+
+      <div id="detail-player-block" style="display:flex;flex-direction:column;gap:10px">
+        <div class="audio-row">
+          <button type="button" class="play-disc" id="detail-play-btn" aria-label="Play recording"></button>
+          <div class="wave-col">
+            <svg id="detail-wave-svg" class="wave-svg" viewBox="0 0 270 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="wave-times">
+              <span class="wave-elapsed" id="detail-elapsed">0:00</span>
+              <span class="wave-total" id="detail-total">0:00</span>
+            </div>
+          </div>
+          <audio controls id="detail-audio" class="sr-only" aria-label="Original recording"></audio>
+        </div>
+
+        <div class="control-strip" id="detail-controls" hidden>
+          <span>Volume</span>
+          <button type="button" class="seg-btn d-gain" data-gain="1" aria-pressed="true">Original</button>
+          <button type="button" class="seg-btn d-gain" data-gain="2" aria-pressed="false">+6 dB</button>
+          <button type="button" class="seg-btn d-gain" data-gain="4" aria-pressed="false">+12 dB</button>
+          <span style="margin-left:8px">Speed</span>
+          <button type="button" class="seg-btn d-speed" data-speed="0.75" aria-pressed="false">0.75×</button>
+          <button type="button" class="seg-btn d-speed" data-speed="1" aria-pressed="true">1×</button>
+          <button type="button" class="seg-btn d-speed" data-speed="1.25" aria-pressed="false">1.25×</button>
+          <button type="button" class="seg-btn d-speed" data-speed="1.5" aria-pressed="false">1.5×</button>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Memory views">
+        <button type="button" role="tab" class="tab-btn" id="tab-transcript" aria-selected="true">Transcript</button>
+        <button type="button" role="tab" class="tab-btn" id="tab-recipe" aria-selected="false" hidden>Recipe</button>
+      </div>
+
+      <div id="detail-steps" class="step-list"></div>
+      <div id="detail-followup" class="followup" hidden></div>
+
+      <div id="detail-actions" style="display:flex;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--divider)" hidden>
+        <button type="button" class="btn-outline" id="detail-organise-btn">Organise steps</button>
+        <button type="button" class="btn-outline btn-danger" id="detail-delete-btn">Delete</button>
+      </div>
+    </section>
+
+    <!-- SETTINGS > USAGE VIEW -->
+    <section id="view-settings" class="page-wrap narrow" hidden aria-labelledby="settings-heading">
+      <button type="button" class="back-btn" id="settings-back-btn">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        <span>Back to library</span>
+      </button>
+      <h1 id="settings-heading" class="page-title">Settings</h1>
+      <div class="usage-card">
+        <h2 style="margin:0;font-size:18px">Usage (estimated)</h2>
+        <p class="meta-line" id="usage-summary">Loading…</p>
+        <p class="meta-line">Values are conservative local estimates for budget protection, not official Sarvam billing. Check the Sarvam dashboard for actual debits.</p>
+      </div>
+      <div class="usage-card">
+        <h2 style="margin:0;font-size:18px">Server status</h2>
+        <p class="meta-line" id="server-status-line">Checking…</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Dedicated Mobile Bottom Navigation Row (never overlays content, hidden while recording) -->
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <div class="bottom-nav-inner">
+      <button type="button" class="bnav-item" id="bnav-library" aria-current="page">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>Library</span>
+      </button>
+      <button type="button" class="bnav-mic" id="bnav-record" aria-label="Record a memory">
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+      </button>
+      <button type="button" class="bnav-item" id="bnav-ask">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>Ask</span>
+      </button>
+    </div>
+  </nav>
 </div>
 
 <script>
@@ -626,825 +650,552 @@ const HDR={'X-BolPotli':'1'}
 const HDR_JSON={'Content-Type':'application/json','X-BolPotli':'1'}
 const announce=m=>{$('status').textContent=m}
 
-// ---- Exact preview fixture data for the labelled Aloo chokha & Train journey samples ----
-const ALOO_FIXTURE={
-  id:'sample_aloo_chokha',
-  title:'Aloo chokha',
-  speaker:'Maa',
-  langLabel:'Hindi',
-  date:'25 Dec',
-  isSample:true,
-  totalLabel:'0:24',
-  durationSec:24,
-  rows:[
-    {time:'0:00',sec:0,en:'Boil and mash the potatoes.',hi:'पहले आलू उबालकर मैश कर लो।',barStart:0,barEnd:22},
-    {time:'0:08',sec:8,en:'Add a little mustard oil.',hi:'फिर थोड़ा सरसों का तेल डालना।',barStart:23,barEnd:45},
-    {time:'0:16',sec:16,en:'Add green chillies at the end.',hi:'हरी मिर्च आखिर में डालना।',barStart:46,barEnd:67},
-  ],
-  followup:{
-    field:'mustard oil',
-    caption:'One detail to ask Maa',
-    hi:'सरसों का तेल कितना डालना है?',
-    en:'How much mustard oil should I use?',
-  },
+const setIcon=(el,kind)=>{
+  el.replaceChildren()
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('aria-hidden','true');svg.setAttribute('viewBox','0 0 24 24')
+  if(kind==='play'){
+    svg.setAttribute('width','20');svg.setAttribute('height','20');svg.setAttribute('fill','currentColor')
+    const p=document.createElementNS('http://www.w3.org/2000/svg','polygon');p.setAttribute('points','6 4 20 12 6 20 6 4');svg.append(p)
+  }else if(kind==='pause'){
+    svg.setAttribute('width','20');svg.setAttribute('height','20');svg.setAttribute('fill','currentColor')
+    const r1=document.createElementNS('http://www.w3.org/2000/svg','rect');r1.setAttribute('x','6');r1.setAttribute('y','4');r1.setAttribute('width','4');r1.setAttribute('height','16')
+    const r2=document.createElementNS('http://www.w3.org/2000/svg','rect');r2.setAttribute('x','14');r2.setAttribute('y','4');r2.setAttribute('width','4');r2.setAttribute('height','16')
+    svg.append(r1,r2)
+  }else if(kind==='stop'){
+    svg.setAttribute('width','28');svg.setAttribute('height','28');svg.setAttribute('fill','currentColor')
+    const r=document.createElementNS('http://www.w3.org/2000/svg','rect');r.setAttribute('x','6');r.setAttribute('y','6');r.setAttribute('width','12');r.setAttribute('height','12');r.setAttribute('rx','2');svg.append(r)
+  }else if(kind==='mic'){
+    svg.setAttribute('width','34');svg.setAttribute('height','34');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round')
+    const p1=document.createElementNS('http://www.w3.org/2000/svg','path');p1.setAttribute('d','M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z')
+    const p2=document.createElementNS('http://www.w3.org/2000/svg','path');p2.setAttribute('d','M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8')
+    svg.append(p1,p2)
+  }else{
+    svg.setAttribute('width','20');svg.setAttribute('height','20');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round')
+    const p=document.createElementNS('http://www.w3.org/2000/svg','path')
+    p.setAttribute('d',kind==='sun'
+      ?'M12 3v1m0 16v1m9-9h-1M4 12H3m15.36 6.36l-.7-.7M6.34 6.34l-.7-.7m12.72 0l-.7.7M6.34 17.66l-.7.7M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z'
+      :'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z')
+    svg.append(p)
+  }
+  el.append(svg)
 }
 
-const TRAIN_FIXTURE={
-  id:'sample_patna_train',
-  title:'Train journey',
-  speaker:'Demo speaker',
-  langLabel:'Hindi',
-  date:'1985 (approx.)',
-  isSample:true,
-  totalLabel:'0:12',
-  durationSec:12,
-  rows:[
-    {time:'0:00',sec:0,en:'First train journey to Patna around 1985.',hi:'पहली बार पटना की ट्रेन शायद 1985 के आसपास पकड़ी थी।',barStart:0,barEnd:33},
-    {time:'0:06',sec:6,en:'Light rain outside the window.',hi:'खिड़की के बाहर हल्की बारिश हो रही थी।',barStart:34,barEnd:67},
-  ],
-  followup:null,
-}
-
-// Deterministic demo waveform heights matching the preview's 68-bar rhythm
 const DEMO_BARS=Array.from({length:68},(_,i)=>{
-  const env=0.28+0.68*Math.abs(Math.sin(i*0.18+0.6))*(0.55+0.45*Math.sin(i*0.52+1.2))
+  const env=0.25+0.7*Math.abs(Math.sin(i*0.18+0.6))*(0.55+0.45*Math.sin(i*0.52+1.2))
   return Math.max(4,Math.min(48,Math.round(env*48)))
 })
+const SAMPLES=[
+  {
+    id:'sample_aloo_chokha',title:'Aloo chokha',speaker_label:'Maa',kind:'recipe',language:'hi-IN',
+    approx_date:'25 Dec',duration_ms:24000,is_sample:true,
+    rows:[
+      {time:'0:00',sec:0,en:'Boil and mash the potatoes.',hi:'पहले आलू उबालकर मैश कर लो।',barStart:0,barEnd:22},
+      {time:'0:08',sec:8,en:'Add a little mustard oil.',hi:'फिर थोड़ा सरसों का तेल डालना।',barStart:23,barEnd:45},
+      {time:'0:16',sec:16,en:'Add green chillies at the end.',hi:'हरी मिर्च आखिर में डालना।',barStart:46,barEnd:67},
+    ],
+    followup:{field:'mustard oil',hi:'सरसों का तेल कितना डालना है?',en:'How much mustard oil should I use?'},
+  },
+  {
+    id:'sample_patna_train',title:'Train journey',speaker_label:'Demo speaker',kind:'story',language:'hi-IN',
+    approx_date:'1985 (approx.)',duration_ms:12000,is_sample:true,
+    rows:[
+      {time:'0:00',sec:0,en:'',hi:'पहली बार पटना की ट्रेन शायद 1985 के आसपास पकड़ी थी।',barStart:0,barEnd:33},
+      {time:'0:06',sec:6,en:'',hi:'खिड़की के बाहर हल्की बारिश हो रही थी।',barStart:34,barEnd:67},
+    ],
+    followup:null,
+  },
+]
 
-// ---- App state (initial acceptance state: Aloo chokha, light mode, Recipe tab, row 2 active at 0:08) ----
-let theme='light'
-let activeView='detail'
-let currentMem=ALOO_FIXTURE
-let savedAlooRow=1
-let savedAlooTab='recipe'
-let activeTab='recipe'
-let activeRow=1
-let fuState='open' // 'open' | 'skipped' | 'answered'
-let fuAnswerText=''
-let fuAnswerMemId=null
-let apiConfigured=false
-let personalMems=[]
-let realPeaks=null // decoded peaks when real audio attached
-
-// Recorder state
-let recMode='new' // 'new' | 'answer'
-let recReturnMem=ALOO_FIXTURE
-let recStream=null,mediaRec=null,recChunks=[],recTimer=null,recSec=0,recActive=false,recRequesting=false,recStoppedOnce=false
+let theme='light',apiConfigured=false,personalMems=[],activeCat='all',libFilter=''
+let currentMem=null,activeTab='transcript',activeRow=0,detailPeaks=null,fuState='open',fuTargetId=null
+let recStream=null,mediaRec=null,recChunks=[],recTimer=null,recActive=false,recPaused=false
+let activeElapsedMs=0,lastTickMs=0,recRequesting=false,recStoppedOnce=false
 let liveAudioCtx=null,liveAnalyser=null,liveWaveRaf=null,liveBars=Array(68).fill(4)
-let playWaveRaf=null
-let clipTranscribed=false
-let pendingBlob=null,pendingUrl=null,pendingTranscript='',pendingLang='',pendingWords=[]
+let pendingBlob=null,pendingUrl=null,pendingTranscript='',pendingLang='',pendingWords=[],clipTranscribed=false
+let gainNodes=new WeakMap(),gainVal=1
 
+const fmtSec=s=>{const t=Math.max(0,Math.floor(s||0));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
+const fmtMs=ms=>typeof ms==='number'&&ms>0?fmtSec(ms/1000):'—'
 const extMap={'audio/wav':'wav','audio/x-wav':'wav','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/webm':'webm','audio/mpeg':'mp3','audio/ogg':'ogg','audio/aac':'aac'}
 
-// ---- Theme toggle (sun in dark mode, moon in light mode) ----
-function renderThemeIcon(){
-  const btn=$('theme-btn');btn.replaceChildren()
-  btn.setAttribute('aria-label',theme==='dark'?'Switch to light mode':'Switch to dark mode')
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
-  svg.setAttribute('width','20');svg.setAttribute('height','20');svg.setAttribute('viewBox','0 0 24 24')
-  svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.9')
-  svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true')
-  const p=document.createElementNS('http://www.w3.org/2000/svg','path')
-  p.setAttribute('d',theme==='dark'
-    ?'M12 3v1m0 16v1m9-9h-1M4 12H3m15.36 6.36l-.7-.7M6.34 6.34l-.7-.7m12.72 0l-.7.7M6.34 17.66l-.7.7M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z'
-    :'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z')
-  svg.append(p);btn.append(svg)
-}
+// Theme
+setIcon($('theme-btn'),'moon')
 $('theme-btn').onclick=()=>{
   theme=theme==='light'?'dark':'light'
   document.documentElement.setAttribute('data-theme',theme)
-  renderThemeIcon()
-  renderWaveform()
+  $('theme-btn').setAttribute('aria-label',theme==='dark'?'Switch to light mode':'Switch to dark mode')
+  setIcon($('theme-btn'),theme==='dark'?'sun':'moon')
+  if(currentMem)drawWave($('detail-wave-svg'),detailPeaks||DEMO_BARS,activeRow,currentMem.rows||[],$('detail-audio'))
 }
-renderThemeIcon()
 
-// ---- Server check (no paid call on load) ----
-function refreshMode(){
-  return fetch('/mode').then(r=>r.json()).then(j=>{
-    apiConfigured=!!j.configured
-    const n=j.session_api_calls||0
-    const spend=typeof j.daily_spend_inr==='number'?j.daily_spend_inr.toFixed(2):'0.00'
-    const budget=typeof j.daily_budget_inr==='number'?j.daily_budget_inr.toFixed(0):'50'
-    if($('api-counter'))$('api-counter').textContent=n+' API '+(n===1?'call':'calls')+' · est. ₹'+spend+'/₹'+budget
-  }).catch(()=>{apiConfigured=false})
+// Navigation
+function showView(name){
+  document.body.setAttribute('data-view',name)
+  for(const v of ['library','record','ask','detail','settings']){
+    $('view-'+v).hidden=(v!==name)
+  }
+  const map={library:'library',detail:'library',ask:'ask',record:'record',settings:'library'}
+  const active=map[name]||'library'
+  for(const id of ['dnav-library','dnav-ask','bnav-library','bnav-ask']){
+    const match=id.endsWith(active)
+    if(match)$(id).setAttribute('aria-current','page')
+    else $(id).removeAttribute('aria-current')
+  }
+  $('app-scroll').scrollTop=0
+  const heading=document.querySelector('#view-'+name+' h1')
+  if(heading){
+    heading.setAttribute('tabindex','-1')
+    heading.focus({preventScroll:true})
+  }
 }
-refreshMode()
-let sbFilter=''
-async function refreshPersonal(){
+$('brand-btn').onclick=()=>{showView('library');loadLibrary()}
+$('dnav-library').onclick=()=>{showView('library');loadLibrary()}
+$('bnav-library').onclick=()=>{showView('library');loadLibrary()}
+$('dnav-ask').onclick=()=>showView('ask')
+$('bnav-ask').onclick=()=>showView('ask')
+$('dnav-record').onclick=()=>openRecorder()
+$('bnav-record').onclick=()=>openRecorder()
+$('empty-record-btn').onclick=()=>openRecorder()
+$('empty-examples-btn').onclick=()=>{$('examples-section').open=true;$('examples-section').scrollIntoView({behavior:'smooth'})}
+$('detail-back-btn').onclick=()=>{showView('library');loadLibrary()}
+$('settings-back-btn').onclick=()=>showView('library')
+$('settings-btn').onclick=()=>{refreshMode();showView('settings')}
+
+// Server mode & budget warning (only shown when >= 80% of daily cap)
+async function refreshMode(){
+  try{
+    const r=await fetch('/mode');const j=await r.json()
+    apiConfigured=!!j.configured
+    const spend=Number(j.daily_spend_inr||0),budget=Number(j.daily_budget_inr||50)
+    $('usage-summary').textContent=`${j.session_api_calls||0} API calls this session · ${j.cached_fingerprints||0} cached · est. ₹${spend.toFixed(2)} of ₹${budget.toFixed(0)} daily cap`
+    $('server-status-line').textContent=apiConfigured?'Sarvam API key configured (server-side only).':'Offline mode (recording, playback and local search work without API calls).'
+    if(budget>0&&spend>=budget*0.8){
+      $('budget-warn').textContent=`Approaching daily API estimate cap (est. ₹${spend.toFixed(2)} / ₹${budget.toFixed(0)})`
+      $('budget-warn').hidden=false
+    }else{$('budget-warn').hidden=true}
+  }catch{
+    apiConfigured=false
+    $('server-status-line').textContent='Server offline.'
+  }
+}
+
+// Library
+async function loadLibrary(){
   try{
     const r=await fetch('/v1/memories?samples=0')
     const j=await r.json()
     personalMems=j.memories||[]
   }catch{personalMems=[]}
+  renderLibrary()
 }
+function renderLibrary(){
+  const q=libFilter.trim().toLowerCase()
+  const filtered=personalMems.filter(m=>{
+    if(activeCat!=='all'&&m.kind!==activeCat)return false
+    if(q&&!(m.title+' '+(m.speaker_label||'')+' '+(m.transcript_preview||'')).toLowerCase().includes(q))return false
+    return true
+  })
+  $('lib-count').textContent=personalMems.length?`${personalMems.length} saved`:''
+  $('personal-empty').hidden=(personalMems.length>0||Boolean(q)||activeCat!=='all')
+  const pList=$('personal-list');pList.replaceChildren()
+  filtered.forEach(m=>{
+    const row=document.createElement('div');row.className='mem-row'
+    const play=document.createElement('button');play.type='button';play.className='mem-play';play.setAttribute('aria-label','Open and play '+m.title)
+    setIcon(play,'play');play.onclick=()=>openPersonal(m.id,true)
+    const info=document.createElement('button');info.type='button';info.className='mem-info';info.onclick=()=>openPersonal(m.id,false)
+    const t=document.createElement('span');t.className='mem-title';t.textContent=m.title
+    const lang=m.language==='hi-IN'?'Hindi':(m.language==='en-IN'?'English':(m.language||''))
+    const s=document.createElement('span');s.className='mem-sub';s.textContent=[m.speaker_label,lang,m.approx_date||'Saved'].filter(Boolean).join(' · ')
+    info.append(t,s)
+    const dur=document.createElement('span');dur.className='mem-dur';dur.textContent=m.has_audio?'Audio':'Text'
+    row.append(play,info,dur);pList.append(row)
+  })
 
-// ---- Waveform (68 bars in 270×52 viewBox; bar width 2.5, pitch 4, radius 1.25) ----
-function renderLiveWave(active=false){
-  const svg=$('live-wave-svg');if(!svg)return
-  svg.replaceChildren()
-  for(let i=0;i<68;i++){
-    const h=Math.max(4,Math.min(48,liveBars[i]||4))
-    const rect=document.createElementNS('http://www.w3.org/2000/svg','rect')
-    rect.setAttribute('x',String(i*4))
-    rect.setAttribute('y',String((52-h)/2))
-    rect.setAttribute('width','2.5')
-    rect.setAttribute('height',String(h))
-    rect.setAttribute('rx','1.25')
-    rect.setAttribute('fill',active?'var(--accent)':'var(--wave)')
-    svg.append(rect)
-  }
-}
-
-function renderWaveform(){
-  const svg=$('wave-svg');svg.replaceChildren()
-  const rows=currentMem.rows||[]
-  const sel=rows[activeRow]
-  const sBar=sel?sel.barStart:0
-  const eBar=sel?sel.barEnd:-1
-  const bars=realPeaks||DEMO_BARS
-  const a=$('detail-audio')
-  const isPlaying=Boolean(a&&a.getAttribute('src')&&!a.paused&&a.duration>0)
-  const playBar=isPlaying?Math.floor((a.currentTime/a.duration)*68):-1
-
-  for(let i=0;i<68;i++){
-    const h=bars[i]||6
-    const rect=document.createElementNS('http://www.w3.org/2000/svg','rect')
-    rect.setAttribute('x',String(i*4))
-    rect.setAttribute('y',String((52-h)/2))
-    rect.setAttribute('width','2.5')
-    rect.setAttribute('height',String(h))
-    rect.setAttribute('rx','1.25')
-    const lit=isPlaying?(i<=playBar):(i>=sBar&&i<=eBar)
-    rect.setAttribute('fill',lit?'var(--accent)':'var(--wave)')
-    svg.append(rect)
-  }
-  $('wave-elapsed').textContent=isPlaying?formatSec(a.currentTime):(sel?sel.time:'0:00')
-  $('wave-total').textContent=(a&&a.duration&&Number.isFinite(a.duration))?formatSec(a.duration):(currentMem.totalLabel||'0:24')
-}
-
-function startPlayWaveLoop(){
-  cancelAnimationFrame(playWaveRaf)
-  const a=$('detail-audio')
-  const tick=()=>{
-    if(!a||a.paused||a.ended){renderWaveform();return}
-    renderWaveform()
-    playWaveRaf=requestAnimationFrame(tick)
-  }
-  playWaveRaf=requestAnimationFrame(tick)
-}
-
-$('wave-svg').onclick=e=>{
-  const rect=$('wave-svg').getBoundingClientRect()
-  const frac=Math.max(0,Math.min(1,(e.clientX-rect.left)/Math.max(1,rect.width)))
-  const barIdx=Math.floor(frac*68)
-  const idx=(currentMem.rows||[]).findIndex(r=>barIdx>=r.barStart&&barIdx<=r.barEnd)
-  if(idx>=0)selectRow(idx)
-}
-
-async function decodeRealAudio(src){
-  try{
-    const res=await fetch(src)
-    const buf=await res.arrayBuffer()
-    const ctx=new (window.AudioContext||window.webkitAudioContext)()
-    const audioBuf=await ctx.decodeAudioData(buf)
-    const raw=audioBuf.getChannelData(0)
-    const step=Math.max(1,Math.floor(raw.length/68))
-    const rawPeaks=[]
-    let globalMax=0.001
-    for(let i=0;i<68;i++){
-      let max=0
-      for(let j=0;j<step;j++){
-        const v=Math.abs(raw[i*step+j]||0)
-        if(v>max)max=v
-      }
-      if(max>globalMax)globalMax=max
-      rawPeaks.push(max)
-    }
-    // Gentle power curve so quiet speech bars remain expressive next to a louder click
-    realPeaks=rawPeaks.map(v=>Math.max(5,Math.round(Math.pow(v/globalMax,0.58)*46)))
-    ctx.close().catch(()=>{})
-    renderWaveform()
-  }catch{realPeaks=null;renderWaveform()}
-}
-
-function makeWaveIcon16(){
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
-  svg.setAttribute('width','16');svg.setAttribute('height','16');svg.setAttribute('viewBox','0 0 24 24')
-  svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2.2')
-  svg.setAttribute('stroke-linecap','round');svg.setAttribute('aria-hidden','true')
-  const p=document.createElementNS('http://www.w3.org/2000/svg','path')
-  p.setAttribute('d','M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2')
-  svg.append(p);return svg
-}
-
-function makeMsgIcon(){
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
-  svg.setAttribute('width','16');svg.setAttribute('height','16');svg.setAttribute('viewBox','0 0 24 24')
-  svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.9')
-  svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true')
-  const p=document.createElementNS('http://www.w3.org/2000/svg','path')
-  p.setAttribute('d','M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z')
-  svg.append(p);return svg
-}
-
-function makeMicIcon(){
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
-  svg.setAttribute('width','15');svg.setAttribute('height','15');svg.setAttribute('viewBox','0 0 24 24')
-  svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2')
-  svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true')
-  const p=document.createElementNS('http://www.w3.org/2000/svg','path')
-  p.setAttribute('d','M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8')
-  svg.append(p);return svg
-}
-
-// ---- Render Detail View ----
-function showView(name){
-  activeView=name
-  document.body.setAttribute('data-view',name)
-  $('view-detail').hidden=(name!=='detail')
-  $('view-list').hidden=(name!=='list')
-  $('view-record').hidden=(name!=='record')
-  if($('global-search-form'))$('global-search-form').hidden=(name==='record')
-  if(name==='record'&&$('global-search-results'))$('global-search-results').hidden=true
-}
-
-function selectRow(idx){
-  activeRow=idx
-  if(currentMem.id==='sample_aloo_chokha')savedAlooRow=idx
-  renderWaveform()
-  renderRows()
-  const a=$('detail-audio')
-  const sel=currentMem.rows[idx]
-  if(a.getAttribute('src')&&sel&&typeof sel.sec==='number'){
-    a.currentTime=Math.max(0,sel.sec)
-    a.play().catch(()=>{})
-  }
-}
-
-function renderRows(){
-  const list=$('step-list');list.replaceChildren()
-  const rows=currentMem.rows||[]
-  rows.forEach((r,i)=>{
-    const isSel=(i===activeRow)
-    const btn=document.createElement('button')
-    btn.type='button';btn.className='step-row'
-    btn.setAttribute('aria-current',isSel?'true':'false')
-    btn.onclick=()=>selectRow(i)
-
-    const ts=document.createElement('span');ts.className='step-time';ts.textContent=r.time
-    const body=document.createElement('span');body.className='step-text'
-
-    if(activeTab==='recipe'&&r.en){
-      const main=document.createElement('span');main.className='step-main';main.textContent=r.en
-      body.append(main)
-      if(isSel&&r.hi){
-        const sub=document.createElement('span');sub.className='step-sub';sub.lang='hi';sub.textContent=r.hi
-        body.append(sub)
-      }
-    }else{
-      const main=document.createElement('span');main.className='step-main';main.lang='hi';main.dir='auto';main.textContent=r.hi||r.en
-      body.append(main)
-    }
-
-    const w=document.createElement('span');w.className='step-wave';w.append(makeWaveIcon16())
-    btn.append(ts,body,w)
-    list.append(btn)
+  const eList=$('examples-list');eList.replaceChildren()
+  SAMPLES.forEach(ex=>{
+    const row=document.createElement('div');row.className='mem-row'
+    const play=document.createElement('button');play.type='button';play.className='mem-play';play.setAttribute('aria-label','Open example '+ex.title)
+    setIcon(play,'play');play.onclick=()=>openSample(ex)
+    const info=document.createElement('button');info.type='button';info.className='mem-info';info.onclick=()=>openSample(ex)
+    const t=document.createElement('span');t.className='mem-title';t.textContent=ex.title
+    const s=document.createElement('span');s.className='mem-sub';s.textContent=`${ex.speaker_label} · Hindi · ${ex.approx_date}`
+    info.append(t,s)
+    const dur=document.createElement('span');dur.className='mem-dur';dur.textContent=fmtMs(ex.duration_ms)
+    row.append(play,info,dur);eList.append(row)
   })
 }
-
-function renderFollowup(){
-  const box=$('followup-box');box.replaceChildren()
-  const fu=currentMem.followup
-  if(!fu){box.hidden=true;return}
-  box.hidden=false
-
-  if(fuState==='skipped'){
-    const p=document.createElement('p');p.className='fu-confirm';p.textContent='Question skipped. '
-    const undo=document.createElement('button');undo.type='button';undo.className='fu-link-btn';undo.textContent='Undo'
-    undo.onclick=()=>{fuState='open';renderFollowup()}
-    p.append(undo);box.append(p);return
+$('lib-search').oninput=e=>{libFilter=e.target.value;renderLibrary()}
+for(const c of document.querySelectorAll('.chip')){
+  c.onclick=()=>{
+    activeCat=c.dataset.cat
+    for(const o of document.querySelectorAll('.chip'))o.setAttribute('aria-pressed',o===c?'true':'false')
+    renderLibrary()
   }
+}
 
-  if(fuState==='later'){
-    const p=document.createElement('p');p.className='fu-confirm';p.textContent='Saved for later. '
-    const undo=document.createElement('button');undo.type='button';undo.className='fu-link-btn';undo.textContent='Show question'
-    undo.onclick=()=>{fuState='open';renderFollowup()}
-    p.append(undo);box.append(p);return
+// Waveform drawing (68 bars, exact BolPotli geometry)
+function drawWave(svg,bars,selIdx,rows,audioEl){
+  svg.replaceChildren()
+  const sel=rows[selIdx]
+  const playing=audioEl&&audioEl.getAttribute('src')&&!audioEl.paused&&audioEl.duration>0
+  const playBar=playing?Math.floor((audioEl.currentTime/audioEl.duration)*68):-1
+  for(let i=0;i<68;i++){
+    const h=Math.max(4,Math.min(48,bars[i]||6))
+    const r=document.createElementNS('http://www.w3.org/2000/svg','rect')
+    r.setAttribute('x',String(i*4));r.setAttribute('y',String((52-h)/2))
+    r.setAttribute('width','2.5');r.setAttribute('height',String(h));r.setAttribute('rx','1.25')
+    const lit=playing?(i<=playBar):(sel&&i>=sel.barStart&&i<=sel.barEnd)
+    r.setAttribute('fill',lit?'var(--accent)':'var(--wave)')
+    svg.append(r)
   }
+}
 
-  if(fuState==='answered'){
-    const cap=document.createElement('div');cap.className='fu-caption';cap.append(makeMsgIcon(),'Clarification attached')
-    const p=document.createElement('p');p.className='fu-confirm';p.textContent=fuAnswerText||'Voice answer saved separately. Original recording preserved.'
-    const acts=document.createElement('div');acts.className='fu-actions'
-    if(fuAnswerMemId){
-      const ob=document.createElement('button');ob.type='button';ob.className='fu-link-btn';ob.textContent='Open answer'
-      ob.onclick=()=>openPersonalMemory(fuAnswerMemId)
-      acts.append(ob)
-    }
-    const rm=document.createElement('button');rm.type='button';rm.className='fu-skip-btn';rm.textContent='Restore question'
-    rm.onclick=()=>{fuState='open';renderFollowup()}
-    acts.append(rm);box.append(cap,p,acts);return
+function attachGain(audioEl){
+  if(gainNodes.has(audioEl))return gainNodes.get(audioEl)
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext
+    const ctx=new AC(),src=ctx.createMediaElementSource(audioEl)
+    const g=ctx.createGain(),comp=ctx.createDynamicsCompressor()
+    comp.threshold.value=-18;comp.knee.value=20;comp.ratio.value=6
+    g.gain.value=gainVal;src.connect(g);g.connect(comp);comp.connect(ctx.destination)
+    const entry={ctx,g};gainNodes.set(audioEl,entry);return entry
+  }catch{return null}
+}
+for(const b of document.querySelectorAll('.d-gain')){
+  b.onclick=()=>{
+    gainVal=parseFloat(b.dataset.gain)||1
+    for(const o of document.querySelectorAll('.d-gain'))o.setAttribute('aria-pressed',o===b?'true':'false')
+    const n=attachGain($('detail-audio'));if(n)n.g.gain.value=gainVal
   }
+}
+for(const b of document.querySelectorAll('.d-speed')){
+  b.onclick=()=>{
+    $('detail-audio').playbackRate=parseFloat(b.dataset.speed)||1
+    for(const o of document.querySelectorAll('.d-speed'))o.setAttribute('aria-pressed',o===b?'true':'false')
+  }
+}
 
-  const cap=document.createElement('div');cap.className='fu-caption';cap.append(makeMsgIcon(),fu.caption)
-  const hi=document.createElement('p');hi.className='fu-hi';hi.lang='hi';hi.textContent=fu.hi
-  const en=document.createElement('p');en.className='fu-en';en.textContent=fu.en
-  const acts=document.createElement('div');acts.className='fu-actions'
-  const recBtn=document.createElement('button');recBtn.type='button';recBtn.className='fu-record-btn'
-  recBtn.append(makeMicIcon(),'Record answer')
-  recBtn.onclick=()=>openRecorder('answer')
-  const laterBtn=document.createElement('button');laterBtn.type='button';laterBtn.className='fu-skip-btn';laterBtn.textContent='Answer later'
-  laterBtn.onclick=async()=>{
-    fuState='later';renderFollowup();announce('Saved follow-up for later.')
-    if(fu.id){await fetch('/v1/followups/'+fu.id+'/defer',{method:'POST',headers:HDR}).catch(()=>{})}
+// Open Sample / Personal detail
+function openSample(ex){
+  currentMem=ex;detailPeaks=null;activeRow=ex.id==='sample_aloo_chokha'?1:0
+  activeTab=ex.kind==='recipe'?'recipe':'transcript';fuState='open';fuTargetId=null
+  renderDetail();showView('detail')
+}
+async function openPersonal(id,autoPlay=false){
+  const r=await fetch('/v1/memories/'+encodeURIComponent(id))
+  if(!r.ok){announce('Could not open memory.');return}
+  const m=await r.json()
+  const phrases=m.transcript?.phrases||[]
+  const cnt=Math.max(1,phrases.length)
+  const rows=phrases.length?phrases.map((p,i)=>({
+    time:typeof p.start_ms==='number'?fmtMs(p.start_ms):'—',
+    sec:typeof p.start_ms==='number'?p.start_ms/1000:0,
+    hi:p.text,en:'',barStart:Math.floor((i/cnt)*68),barEnd:Math.min(67,Math.floor(((i+1)/cnt)*68)-1),
+  })):[{time:'0:00',sec:0,hi:m.transcript?.text||'Audio saved on this device.',en:'',barStart:0,barEnd:67}]
+  const fu=m.followups?.[0]||null
+  currentMem={
+    id:m.id,title:m.title,speaker_label:m.speaker_label||'Unnamed speaker',kind:m.kind||'plain',
+    language:m.language||'hi-IN',approx_date:m.approx_date||'Saved',is_sample:false,
+    audioSrc:m.asset?'/v1/assets/'+encodeURIComponent(m.asset.id)+'/play':null,
+    duration_ms:m.asset?.duration_ms||0,rows,
+    followup:fu?{id:fu.id,field:fu.field_name,hi:fu.question_text,en:'',status:fu.status}:null,
   }
-  const skipBtn=document.createElement('button');skipBtn.type='button';skipBtn.className='fu-skip-btn';skipBtn.textContent='Skip'
-  skipBtn.onclick=async()=>{
-    fuState='skipped';renderFollowup();announce('Question skipped.')
-    if(fu.id){await fetch('/v1/followups/'+fu.id+'/skip',{method:'POST',headers:HDR}).catch(()=>{})}
+  fuState=fu?fu.status:'open';fuTargetId=fu?.id||null
+  activeRow=0;activeTab='transcript';detailPeaks=null
+  renderDetail();showView('detail')
+  if(autoPlay&&currentMem.audioSrc){
+    const n=attachGain($('detail-audio'));if(n&&n.ctx.state==='suspended')n.ctx.resume().catch(()=>{})
+    $('detail-audio').play().catch(()=>{})
   }
-  acts.append(recBtn,laterBtn,skipBtn)
-  box.append(cap,hi,en,acts)
+}
+
+async function decodePeaks(src){
+  try{
+    const buf=await (await fetch(src)).arrayBuffer()
+    const ctx=new (window.AudioContext||window.webkitAudioContext)()
+    const ab=await ctx.decodeAudioData(buf);const raw=ab.getChannelData(0)
+    const step=Math.max(1,Math.floor(raw.length/68));let gmax=0.001;const p=[]
+    for(let i=0;i<68;i++){let m=0;for(let j=0;j<step;j++){const v=Math.abs(raw[i*step+j]||0);if(v>m)m=v}if(m>gmax)gmax=m;p.push(m)}
+    ctx.close().catch(()=>{})
+    return p.map(v=>Math.max(5,Math.round(Math.pow(v/gmax,0.58)*46)))
+  }catch{return null}
 }
 
 function renderDetail(){
-  $('detail-title').textContent=currentMem.title
-  $('detail-meta').textContent=[currentMem.speaker,currentMem.langLabel,currentMem.date].filter(Boolean).join(' · ')
-  $('detail-sample-tag').hidden=!currentMem.isSample
-  if($('inline-meta-bar')){
-    const isPersonal=!currentMem.isSample
-    $('inline-meta-bar').hidden=!isPersonal
-    if(isPersonal){
-      $('inline-title').value=currentMem.title
-      $('inline-speaker').value=currentMem.speaker==='Unnamed speaker'?'':currentMem.speaker
-      $('inline-kind').value=currentMem.kind||'plain'
-    }
-  }
-
-  const hasRecipe=(currentMem.rows||[]).some(r=>r.en&&r.hi)&&currentMem.id==='sample_aloo_chokha'
-  $('tab-recipe').hidden=!hasRecipe
-  if(!hasRecipe)activeTab='transcript'
+  const m=currentMem;if(!m)return
+  $('detail-title').textContent=m.title
+  const lang=m.language==='hi-IN'?'Hindi':(m.language==='en-IN'?'English':(m.language||''))
+  $('detail-meta').textContent=[m.speaker_label,lang,m.approx_date].filter(Boolean).join(' · ')
+  $('detail-sample-tag').hidden=!m.is_sample
+  $('detail-actions').hidden=!!m.is_sample
+  $('tab-recipe').hidden=!(m.kind==='recipe'&&m.rows.some(r=>r.en))
   $('tab-transcript').setAttribute('aria-selected',activeTab==='transcript'?'true':'false')
   $('tab-recipe').setAttribute('aria-selected',activeTab==='recipe'?'true':'false')
 
+  setIcon($('detail-play-btn'),'play')
   const a=$('detail-audio')
-  if(currentMem.audioSrc){
-    if($('gain-row'))$('gain-row').hidden=false
-    if(a.getAttribute('src')!==currentMem.audioSrc){
-      a.src=currentMem.audioSrc
-      decodeRealAudio(currentMem.audioSrc)
+  if(m.audioSrc){
+    $('detail-controls').hidden=false
+    if(a.getAttribute('src')!==m.audioSrc){
+      a.src=m.audioSrc
+      decodePeaks(m.audioSrc).then(pk=>{detailPeaks=pk;drawWave($('detail-wave-svg'),pk||DEMO_BARS,activeRow,m.rows,a)})
     }
   }else{
-    if($('gain-row'))$('gain-row').hidden=true
-    a.pause();a.removeAttribute('src');realPeaks=null
+    $('detail-controls').hidden=true;a.pause();a.removeAttribute('src')
   }
+  drawWave($('detail-wave-svg'),detailPeaks||DEMO_BARS,activeRow,m.rows,a)
+  $('detail-elapsed').textContent=m.rows[activeRow]?.time||'0:00'
+  $('detail-total').textContent=m.duration_ms?fmtMs(m.duration_ms):'0:00'
 
-  renderWaveform()
-  renderRows()
-  renderFollowup()
-}
-
-$('tab-transcript').onclick=()=>{
-  activeTab='transcript'
-  if(currentMem.id==='sample_aloo_chokha')savedAlooTab='transcript'
-  renderDetail()
-}
-$('tab-recipe').onclick=()=>{
-  activeTab='recipe'
-  if(currentMem.id==='sample_aloo_chokha')savedAlooTab='recipe'
-  renderDetail()
-}
-
-// Playback volume boost via Web Audio DynamicsCompressorNode + GainNode (preserves original bytes)
-let gainCtx=null,gainNode=null,compNode=null,gainVal=1
-function ensureGain(){
-  if(gainCtx)return
-  try{
-    const AC=window.AudioContext||window.webkitAudioContext
-    gainCtx=new AC()
-    const src=gainCtx.createMediaElementSource($('detail-audio'))
-    gainNode=gainCtx.createGain()
-    compNode=gainCtx.createDynamicsCompressor()
-    compNode.threshold.value=-18
-    compNode.knee.value=20
-    compNode.ratio.value=6
-    gainNode.gain.value=gainVal
-    src.connect(gainNode);gainNode.connect(compNode);compNode.connect(gainCtx.destination)
-  }catch{}
-}
-for(const gb of document.querySelectorAll('.gain-btn:not(.speed-btn)')){
-  gb.onclick=()=>{
-    gainVal=parseFloat(gb.dataset.gain)||1
-    for(const o of document.querySelectorAll('.gain-btn:not(.speed-btn)'))o.setAttribute('aria-pressed',o===gb?'true':'false')
-    if(gainNode)gainNode.gain.value=gainVal
-  }
-}
-for(const sb of document.querySelectorAll('.speed-btn')){
-  sb.onclick=()=>{
-    const sp=parseFloat(sb.dataset.speed)||1
-    $('detail-audio').playbackRate=sp
-    for(const o of document.querySelectorAll('.speed-btn'))o.setAttribute('aria-pressed',o===sb?'true':'false')
-  }
-}
-
-// Inline metadata save & explicit Sarvam 105B organise
-if($('inline-save-meta'))$('inline-save-meta').onclick=async()=>{
-  if(!currentMemoryId()||currentMem.isSample)return
-  const r=await fetch('/v1/memories/'+encodeURIComponent(currentMem.id),{
-    method:'PATCH',headers:HDR_JSON,
-    body:JSON.stringify({
-      title:$('inline-title').value.trim()||currentMem.title,
-      speaker_label:$('inline-speaker').value.trim()||'Unnamed speaker',
-      kind:$('inline-kind').value,
-    })
+  const list=$('detail-steps');list.replaceChildren()
+  m.rows.forEach((r,i)=>{
+    const btn=document.createElement('button');btn.type='button';btn.className='step-row'
+    btn.setAttribute('aria-current',i===activeRow?'true':'false')
+    btn.onclick=()=>{
+      activeRow=i;renderDetail()
+      if(a.getAttribute('src')&&typeof r.sec==='number'){a.currentTime=r.sec;a.play().catch(()=>{})}
+    }
+    const ts=document.createElement('span');ts.className='step-time';ts.textContent=r.time
+    const tx=document.createElement('span');tx.className='step-text'
+    if(activeTab==='recipe'&&r.en){
+      tx.textContent=r.en
+      if(i===activeRow&&r.hi){const sub=document.createElement('span');sub.className='step-sub';sub.lang='hi';sub.textContent=r.hi;tx.append(sub)}
+    }else{tx.lang='hi';tx.dir='auto';tx.textContent=r.hi||r.en}
+    btn.append(ts,tx);list.append(btn)
   })
-  if(r.ok){
-    await refreshPersonal()
-    await openPersonalMemory(currentMem.id)
-    announce('Recording details saved.')
-  }
-}
-if($('organise-105b-btn'))$('organise-105b-btn').onclick=async()=>{
-  if(!currentMemoryId()||currentMem.isSample)return
-  let useLive=false
-  if(apiConfigured){
-    useLive=confirm('Send this transcript to Sarvam 105B for recipe/step extraction? Cancel uses offline structuring (0 API calls).')
-  }
-  $('organise-105b-btn').disabled=true
-  try{
-    const r=await fetch('/v1/memories/'+encodeURIComponent(currentMem.id)+'/organise',{
-      method:'POST',headers:HDR_JSON,
-      body:JSON.stringify({kind:$('inline-kind').value,use_live_llm:useLive})
-    })
-    if(r.ok){
-      await refreshMode()
-      await openPersonalMemory(currentMem.id)
-      announce(useLive?'Structured with Sarvam 105B (or cached/fallback).':'Structured locally (0 API calls).')
-    }
-  }finally{$('organise-105b-btn').disabled=false}
-}
-function currentMemoryId(){return currentMem?.id||null}
 
-// Phase 2: Prominent zero-cost grounded multilingual search
-if($('global-search-form'))$('global-search-form').onsubmit=async e=>{
-  e.preventDefault()
-  const q=($('global-search-input').value||'').trim()
-  if(!q)return
-  const incSamples=Boolean($('search-include-samples')?.checked)
-  const r=await fetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:incSamples})})
-  const j=await r.json()
-  const panel=$('global-search-results');panel.replaceChildren()
-  $('global-search-clear').hidden=false
-  panel.hidden=false
-
-  const head=document.createElement('div');head.style.display='flex';head.style.gap='8px';head.style.alignItems='center';head.style.flexWrap='wrap'
-  const badge=document.createElement('span');badge.className='search-state-badge'
-  badge.textContent=(j.status||'absent').toUpperCase()
-  const msg=document.createElement('span');msg.style.fontSize='14px';msg.style.color='var(--muted)'
-  msg.textContent=j.message||''
-  head.append(badge,msg);panel.append(head)
-
-  if(j.status==='absent'){
-    const p=document.createElement('p');p.style.margin='0';p.style.fontSize='14px';p.textContent=j.suggested_followup||"I couldn't find that in your recordings."
-    panel.append(p);return
+  const fu=$('detail-followup');fu.replaceChildren()
+  if(!m.followup){fu.hidden=true;return}
+  fu.hidden=false
+  if(fuState==='skipped'||fuState==='later'){
+    const p=document.createElement('p');p.className='meta-line';p.textContent=fuState==='skipped'?'Question skipped. ':'Saved for later. '
+    const undo=document.createElement('button');undo.type='button';undo.className='btn-link';undo.textContent='Undo'
+    undo.onclick=()=>{fuState='open';renderDetail()};p.append(undo);fu.append(p);return
   }
-  for(const m of (j.matches||[])){
-    const hit=document.createElement('div');hit.className='search-hit'
-    const top=document.createElement('div');top.style.display='flex';top.style.justifyContent='space-between';top.style.gap='8px';top.style.flexWrap='wrap'
-    const title=document.createElement('strong');title.style.fontSize='14px'
-    title.textContent=m.title+' — '+m.speaker_label+(m.is_sample?' (Sample)':'')
-    const ts=document.createElement('span');ts.className='step-time'
-    ts.textContent=(m.window&&m.window.available)?formatSec(m.window.start_ms/1000):'—'
-    top.append(title,ts)
-    const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='15px';ex.dir='auto';ex.lang=m.language||'';ex.textContent=m.excerpt
-    const playBtn=document.createElement('button');playBtn.type='button';playBtn.className='fu-link-btn';playBtn.style.alignSelf='flex-start'
-    playBtn.textContent=(m.window&&m.window.available)?('Play from '+formatSec(m.window.start_ms/1000)):'Open recording'
-    playBtn.onclick=async()=>{
-      const targetMs=(m.window&&m.window.available)?m.window.start_ms:null
-      if(m.is_sample){
-        currentMem=m.memory_id==='sample_patna_train'?TRAIN_FIXTURE:ALOO_FIXTURE
-        activeTab='transcript';activeRow=0;renderDetail();showView('detail');renderSidebar()
-      }else{
-        await openPersonalMemory(m.memory_id)
-        if(targetMs!==null&&$('detail-audio').getAttribute('src')){
-          $('detail-audio').currentTime=Math.max(0,targetMs/1000)
-          $('detail-audio').play().catch(()=>{})
-        }
-      }
-    }
-    hit.append(top,ex,playBtn);panel.append(hit)
-  }
+  const hi=document.createElement('p');hi.className='fu-hi';hi.lang='hi';hi.textContent=m.followup.hi
+  fu.append(hi)
+  if(m.followup.en){const en=document.createElement('p');en.className='fu-en';en.textContent=m.followup.en;fu.append(en)}
+  const acts=document.createElement('div');acts.className='fu-actions'
+  const rec=document.createElement('button');rec.type='button';rec.className='btn-dark';rec.textContent='Record answer';rec.onclick=()=>openRecorder(m.followup)
+  const later=document.createElement('button');later.type='button';later.className='btn-outline';later.textContent='Answer later'
+  later.onclick=async()=>{fuState='later';renderDetail();if(fuTargetId)await fetch('/v1/followups/'+fuTargetId+'/defer',{method:'POST',headers:HDR})}
+  const skip=document.createElement('button');skip.type='button';skip.className='btn-outline';skip.textContent='Skip'
+  skip.onclick=async()=>{fuState='skipped';renderDetail();if(fuTargetId)await fetch('/v1/followups/'+fuTargetId+'/skip',{method:'POST',headers:HDR})}
+  acts.append(rec,later,skip);fu.append(acts)
 }
-if($('global-search-clear'))$('global-search-clear').onclick=()=>{
-  $('global-search-input').value='';$('global-search-results').hidden=true;$('global-search-clear').hidden=true
+$('tab-transcript').onclick=()=>{activeTab='transcript';renderDetail()}
+$('tab-recipe').onclick=()=>{activeTab='recipe';renderDetail()}
+$('detail-play-btn').onclick=()=>{
+  const a=$('detail-audio');if(!a.getAttribute('src')){announce('Sample text example — record audio to play.');return}
+  const n=attachGain(a);if(n&&n.ctx.state==='suspended')n.ctx.resume().catch(()=>{})
+  if(a.paused)a.play().catch(()=>{});else a.pause()
 }
-
-$('play-btn').onclick=()=>{
+$('detail-audio').onplay=()=>{setIcon($('detail-play-btn'),'pause')}
+$('detail-audio').onpause=()=>{setIcon($('detail-play-btn'),'play')}
+$('detail-audio').ontimeupdate=()=>{
   const a=$('detail-audio')
-  if(!a.getAttribute('src')){announce('Sample audio preview — record a real clip to hear playback.');return}
-  ensureGain()
-  if(gainCtx&&gainCtx.state==='suspended')gainCtx.resume().catch(()=>{})
-  if(a.paused)a.play().catch(()=>{})
-  else a.pause()
+  $('detail-elapsed').textContent=fmtSec(a.currentTime)
+  if(Number.isFinite(a.duration))$('detail-total').textContent=fmtSec(a.duration)
+  if(currentMem)drawWave($('detail-wave-svg'),detailPeaks||DEMO_BARS,activeRow,currentMem.rows,a)
 }
-$('detail-audio').onplay=()=>startPlayWaveLoop()
-$('detail-audio').onpause=()=>{cancelAnimationFrame(playWaveRaf);renderWaveform()}
-$('detail-audio').onended=()=>{cancelAnimationFrame(playWaveRaf);renderWaveform()}
-$('detail-audio').onloadedmetadata=()=>renderWaveform()
-
-// ---- Sidebar + List population ----
-function populateListInto(pWrap,pList,eList){
-  const q=sbFilter.trim().toLowerCase()
-  const filteredPersonal=q?personalMems.filter(m=>(m.title+' '+(m.speaker_label||'')+' '+(m.transcript_preview||'')).toLowerCase().includes(q)):personalMems
-  pList.replaceChildren()
-  pWrap.hidden=(filteredPersonal.length===0)
-  filteredPersonal.forEach(m=>{
-    const b=document.createElement('button');b.type='button';b.className='lib-row'
-    if(currentMem&&currentMem.id===m.id)b.style.background='var(--selected)'
-    const info=document.createElement('div');info.className='lib-row-info'
-    const t=document.createElement('span');t.className='lib-row-title';t.textContent=m.title
-    const meta=document.createElement('span');meta.className='lib-row-meta';meta.textContent=[m.speaker_label,m.approx_date||'Saved locally'].filter(Boolean).join(' · ')
-    info.append(t,meta)
-    const dur=document.createElement('span');dur.className='lib-row-dur';dur.textContent=m.has_audio?'Audio':'Text'
-    b.append(info,dur)
-    b.onclick=()=>openPersonalMemory(m.id)
-    pList.append(b)
-  })
-
-  eList.replaceChildren()
-  ;[ALOO_FIXTURE,TRAIN_FIXTURE].filter(ex=>!q||(ex.title+' '+ex.speaker).toLowerCase().includes(q)).forEach(ex=>{
-    const b=document.createElement('button');b.type='button';b.className='lib-row'
-    if(currentMem&&currentMem.id===ex.id)b.style.background='var(--selected)'
-    const info=document.createElement('div');info.className='lib-row-info'
-    const t=document.createElement('span');t.className='lib-row-title';t.textContent=ex.title
-    const meta=document.createElement('span');meta.className='lib-row-meta';meta.textContent=ex.speaker+' · '+ex.langLabel+' · '+ex.date
-    info.append(t,meta)
-    const dur=document.createElement('span');dur.className='lib-row-dur';dur.textContent=ex.totalLabel
-    b.append(info,dur)
-    b.onclick=()=>{
-      currentMem=ex
-      if(ex.id==='sample_aloo_chokha'){activeRow=savedAlooRow;activeTab=savedAlooTab}
-      else{activeRow=0;activeTab='transcript'}
-      renderDetail();showView('detail');renderSidebar()
-    }
-    eList.append(b)
-  })
+$('detail-delete-btn').onclick=async()=>{
+  if(!currentMem||currentMem.is_sample)return
+  if(!confirm('Delete this memory permanently?'))return
+  await fetch('/v1/memories/'+currentMem.id,{method:'DELETE',headers:HDR})
+  showView('library');loadLibrary()
+}
+$('detail-organise-btn').onclick=async()=>{
+  if(!currentMem||currentMem.is_sample)return
+  let useLive=false
+  if(apiConfigured)useLive=confirm('Send transcript to Sarvam 105B? Cancel uses offline structuring (0 API calls).')
+  await fetch('/v1/memories/'+currentMem.id+'/organise',{method:'POST',headers:HDR_JSON,body:JSON.stringify({kind:currentMem.kind,use_live_llm:useLive})})
+  refreshMode();openPersonal(currentMem.id,false)
 }
 
-function renderSidebar(){
-  populateListInto($('sb-personal-wrap'),$('sb-personal-list'),$('sb-examples-list'))
-}
-
-async function openList(){
-  await refreshPersonal()
-  populateListInto($('personal-wrap'),$('personal-list'),$('examples-list'))
-  renderSidebar()
-  showView('list')
-}
-
-async function openPersonalMemory(id){
-  const r=await fetch('/v1/memories/'+encodeURIComponent(id))
-  if(!r.ok){announce('Could not open recording.');return}
-  const m=await r.json()
-  const phrases=m.transcript?.phrases||[]
-  const count=Math.max(1,phrases.length)
-  const mapped=phrases.length?phrases.map((p,i)=>({
-    time:typeof p.start_ms==='number'?formatSec(p.start_ms/1000):'0:00',
-    sec:typeof p.start_ms==='number'?p.start_ms/1000:0,
-    hi:p.text,en:'',
-    barStart:Math.floor((i/count)*68),
-    barEnd:Math.min(67,Math.floor(((i+1)/count)*68)-1),
-  })):[{time:'0:00',sec:0,hi:m.transcript?.text||'Audio saved on this device.',en:'',barStart:0,barEnd:67}]
-  const savedFu=(m.followups||[]).find(f=>f.status==='open'||f.status==='later'||f.status==='skipped'||f.status==='answered')
-  const openQ=m.derivative?.data?.open_questions?.[0]
-  let fuObj=null
-  if(openQ){
-    fuObj={id:savedFu?.id||null,field:openQ.field,caption:'One detail to ask '+(m.speaker_label||'the speaker'),hi:openQ.prompt_hi||openQ.field,en:openQ.prompt_en||''}
-    fuState=savedFu?savedFu.status:'open'
-    fuAnswerText=savedFu?.answer_text||''
-    fuAnswerMemId=savedFu?.answer_memory_id||null
-  }else if(savedFu){
-    fuObj={id:savedFu.id,field:savedFu.field_name,caption:'Follow-up for '+(m.speaker_label||'the speaker'),hi:savedFu.question_text,en:''}
-    fuState=savedFu.status
-    fuAnswerText=savedFu.answer_text||''
-    fuAnswerMemId=savedFu.answer_memory_id||null
+// Ask (grounded multilingual search, excludes samples by default)
+$('ask-form').onsubmit=async e=>{
+  e.preventDefault()
+  const q=$('ask-input').value.trim();if(!q)return
+  const r=await fetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:$('ask-include-samples').checked})})
+  const j=await r.json();const box=$('ask-results');box.replaceChildren()
+  const badge=document.createElement('span');badge.className='state-badge';badge.textContent=(j.status||'absent').toUpperCase()
+  const msg=document.createElement('p');msg.className='meta-line';msg.textContent=j.message||''
+  box.append(badge,msg)
+  for(const m of (j.matches||[])){
+    const card=document.createElement('div');card.className='search-hit'
+    const t=document.createElement('strong');t.textContent=m.title+' — '+m.speaker_label+(m.is_sample?' (Sample)':'')
+    const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='17px';ex.dir='auto';ex.textContent=m.excerpt
+    const pb=document.createElement('button');pb.type='button';pb.className='btn-link'
+    pb.textContent=m.window?.available?('Play from '+fmtMs(m.window.start_ms)):'Open memory'
+    pb.onclick=()=>{if(m.is_sample)openSample(SAMPLES.find(s=>s.id===m.memory_id)||SAMPLES[0]);else openPersonal(m.memory_id,true)}
+    card.append(t,ex,pb);box.append(card)
   }
-  currentMem={
-    id:m.id,title:m.title,speaker:m.speaker_label||'Unnamed speaker',kind:m.kind||'plain',
-    langLabel:m.language==='hi-IN'?'Hindi':(m.language||''),date:m.approx_date||'Saved',
-    isSample:!!m.is_sample,totalLabel:m.asset?.duration_ms?formatSec(m.asset.duration_ms/1000):'0:24',
-    audioSrc:m.asset?'/v1/assets/'+encodeURIComponent(m.asset.id)+'/play':null,
-    rows:mapped,followup:fuObj,
+}
+
+// Recording (ready -> active with RMS & pause/resume -> review)
+function renderLiveWave(active){
+  const svg=$('live-wave-svg');svg.replaceChildren()
+  for(let i=0;i<68;i++){
+    const h=Math.max(4,Math.min(48,liveBars[i]||4))
+    const r=document.createElementNS('http://www.w3.org/2000/svg','rect')
+    r.setAttribute('x',String(i*4));r.setAttribute('y',String((52-h)/2))
+    r.setAttribute('width','2.5');r.setAttribute('height',String(h));r.setAttribute('rx','1.25')
+    r.setAttribute('fill',active?'var(--accent)':'var(--wave)')
+    svg.append(r)
   }
-  activeRow=0;activeTab='transcript'
-  renderDetail();showView('detail');renderSidebar()
 }
-
-function formatSec(sec){
-  const t=Math.max(0,Math.floor(sec||0))
-  return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
-}
-
-$('back-to-list-btn').onclick=openList
-$('brand-btn').onclick=openList
-
-// ---- Recorder (real MediaRecorder + Import + Sarvam Saaras + Save) ----
-function openRecorder(mode){
-  recMode=mode;recReturnMem=currentMem
-  pendingBlob=null;pendingTranscript='';pendingLang='';pendingWords=[]
-  $('record-heading').textContent=mode==='answer'?'Record answer':'New recording'
-  $('record-back-label').textContent=mode==='answer'?'Back to question':'Return to sample'
-  $('rec-consent-msg').textContent=mode==='answer'?'Answering: सरसों का तेल कितना डालना है? Ask before recording.':'Ask before recording someone.'
-  $('rec-clock').textContent='00:00'
-  $('rec-state').textContent='Ready to record'
-  $('mic-action-btn').setAttribute('aria-label','Start recording')
-  $('rec-capture-panel').hidden=false;$('rec-review-panel').hidden=true
-  $('sarvam-consent').checked=false;$('review-transcribe-btn').disabled=true
-  $('review-transcribe-btn').textContent='Transcribe with Saaras'
-  clipTranscribed=false
-  $('review-text-wrap').hidden=true;$('text').value=''
-  const nowShort=new Date().toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
-  if($('review-title-input'))$('review-title-input').value=mode==='answer'?'Mustard oil answer · '+nowShort:'Voice note · '+nowShort
-  if($('review-speaker-input'))$('review-speaker-input').value=mode==='answer'?'Maa':''
-  document.body.setAttribute('data-recording','true')
-  showView('record')
-}
-if($('sidebar-record-btn'))$('sidebar-record-btn').onclick=()=>openRecorder('new')
-if($('mobile-record-btn'))$('mobile-record-btn').onclick=()=>openRecorder('new')
-if($('sb-search'))$('sb-search').oninput=e=>{sbFilter=e.target.value;renderSidebar()}
-function closeRecorder(){
-  stopMic()
+function openRecorder(fu=null){
+  fuTargetId=fu?.id||null
+  pendingBlob=null;pendingTranscript='';pendingLang='';pendingWords=[];clipTranscribed=false
+  recPaused=false;activeElapsedMs=0;liveBars=Array(68).fill(4)
+  $('rec-capture').hidden=false;$('rec-review').hidden=true
+  $('rec-indicator').hidden=true;$('rec-active-controls').hidden=true;$('signal-pill').hidden=true
+  $('rec-import-wrap').hidden=false;$('rec-timer').textContent='00:00';$('rec-remaining').textContent='Up to 25 seconds'
+  $('rec-action-label').textContent='Start recording';$('rec-main-btn').classList.remove('stop')
+  $('rec-main-btn').setAttribute('aria-label','Start recording');setIcon($('rec-main-btn'),'mic')
+  $('rec-privacy').textContent=fu?('Answering: '+fu.hi):'Ask before recording someone.'
+  $('sarvam-consent').checked=false;$('rev-transcribe-btn').disabled=true;$('rev-transcribe-btn').textContent='Transcribe with Saaras'
+  $('rev-text-wrap').hidden=true;$('text').value=''
   document.body.removeAttribute('data-recording')
-  currentMem=recReturnMem;renderDetail();showView('detail')
+  renderLiveWave(false);showView('record')
 }
-$('record-close-btn').onclick=closeRecorder
-$('rec-cancel-btn').onclick=closeRecorder
-$('review-cancel-btn').onclick=closeRecorder
-$('rec-import-btn').onclick=()=>$('import-input').click()
-$('import-input').onchange=e=>{
-  const f=e.target.files[0];if(!f)return
-  takeClip(f);e.target.value=''
-}
-
 function stopMic(){
-  clearInterval(recTimer)
-  cancelAnimationFrame(liveWaveRaf)
+  clearInterval(recTimer);cancelAnimationFrame(liveWaveRaf)
   if(liveAudioCtx){liveAudioCtx.close().catch(()=>{});liveAudioCtx=null}
-  liveAnalyser=null
   if(recStream){recStream.getTracks().forEach(t=>t.stop());recStream=null}
-  recActive=false
-  renderLiveWave(false)
+  recActive=false;recPaused=false;document.body.removeAttribute('data-recording')
 }
-function takeClip(b){
-  pendingBlob=b
-  if(pendingUrl)URL.revokeObjectURL(pendingUrl)
-  pendingUrl=URL.createObjectURL(b)
-  $('review-audio').src=pendingUrl
-  $('rec-capture-panel').hidden=true;$('rec-review-panel').hidden=false
-  $('review-transcribe-btn').disabled=!apiConfigured||!$('sarvam-consent').checked
-}
-
-$('mic-action-btn').onclick=async()=>{
+$('rec-main-btn').onclick=async()=>{
   if(recActive){if(!recStoppedOnce){recStoppedOnce=true;mediaRec?.stop()}return}
   if(recRequesting)return
-  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){
-    $('rec-state').textContent='Microphone unavailable. Use Import audio.';return
-  }
-  recRequesting=true;$('rec-state').textContent='Requesting microphone…'
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){announce('Microphone unavailable. Use Import audio.');return}
+  recRequesting=true
   try{
-    recStream=await navigator.mediaDevices.getUserMedia({
-      audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}
-    })
+    recStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
     const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t))
     mediaRec=new MediaRecorder(recStream,mime?{mimeType:mime}:{})
-    recChunks=[];recStoppedOnce=false
+    recChunks=[];recStoppedOnce=false;activeElapsedMs=0;lastTickMs=performance.now()
     mediaRec.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)}
     mediaRec.onstop=()=>{
       stopMic()
       const b=new Blob(recChunks,{type:mediaRec.mimeType||'audio/webm'});recChunks=[]
-      takeClip(b);announce('Recording stopped.')
+      if(b.size)enterReview(b)
     }
-    mediaRec.start(1000);recActive=true;recRequesting=false
-    // Real live microphone waveform via Web Audio API AnalyserNode (resume() required in Chrome/Edge)
-    liveBars=Array(68).fill(4)
+    mediaRec.start(500);recActive=true;recPaused=false;recRequesting=false
+    document.body.setAttribute('data-recording','true')
+    $('rec-indicator').hidden=false;$('rec-active-controls').hidden=false;$('signal-pill').hidden=false
+    $('rec-import-wrap').hidden=true;$('rec-main-btn').classList.add('stop')
+    $('rec-main-btn').setAttribute('aria-label','Stop recording');setIcon($('rec-main-btn'),'stop')
+    $('rec-action-label').textContent='Stop recording';$('rec-pause-btn').textContent='Pause'
+    // Real Web Audio RMS monitoring
     try{
       const AC=window.AudioContext||window.webkitAudioContext
-      liveAudioCtx=new AC()
-      if(liveAudioCtx.state==='suspended')await liveAudioCtx.resume()
+      liveAudioCtx=new AC();if(liveAudioCtx.state==='suspended')await liveAudioCtx.resume()
       const src=liveAudioCtx.createMediaStreamSource(recStream)
-      liveAnalyser=liveAudioCtx.createAnalyser()
-      liveAnalyser.fftSize=512
-      liveAnalyser.smoothingTimeConstant=0.35
+      liveAnalyser=liveAudioCtx.createAnalyser();liveAnalyser.fftSize=512
       src.connect(liveAnalyser)
-      const samples=new Uint8Array(liveAnalyser.fftSize)
-      let frameCount=0,weakFrames=0
-      if($('low-mic-warn'))$('low-mic-warn').hidden=true
-      const drawMic=()=>{
-        if(!recActive||!liveAnalyser)return
-        liveAnalyser.getByteTimeDomainData(samples)
-        let peak=0,sumSq=0
-        for(let i=0;i<samples.length;i++){
-          const v=(samples[i]-128)/128
-          const av=Math.abs(v)
-          if(av>peak)peak=av
-          sumSq+=v*v
+      const buf=new Uint8Array(liveAnalyser.fftSize)
+      let fc=0,weak=0
+      const loop=()=>{
+        if(!recActive)return
+        if(!recPaused){
+          liveAnalyser.getByteTimeDomainData(buf)
+          let sq=0;for(let i=0;i<buf.length;i++){const v=(buf[i]-128)/128;sq+=v*v}
+          const rms=Math.sqrt(sq/buf.length)
+          if(rms<0.015){weak++}else{weak=Math.max(0,weak-3)}
+          $('signal-pill').textContent=weak>90?'Signal low — move closer':'Signal good'
+          $('signal-pill').classList.toggle('low',weak>90)
+          const h=Math.max(4,Math.min(48,Math.round(rms*260)))
+          if(fc%2===0){liveBars.shift();liveBars.push(h)}else{liveBars[67]=Math.max(liveBars[67],h)}
+          fc++;renderLiveWave(true)
         }
-        const rms=Math.sqrt(sumSq/samples.length)
-        const level=Math.max(peak,rms*2.0)
-        if(level<0.025){weakFrames++}else{weakFrames=Math.max(0,weakFrames-3)}
-        if($('low-mic-warn'))$('low-mic-warn').hidden=(weakFrames<150)
-        const barH=Math.max(4,Math.min(48,Math.round(level*210)))
-        if(frameCount%2===0){
-          liveBars.shift()
-          liveBars.push(barH)
-        }else{
-          liveBars[67]=Math.max(liveBars[67],barH)
-        }
-        frameCount++
-        renderLiveWave(true)
-        liveWaveRaf=requestAnimationFrame(drawMic)
+        liveWaveRaf=requestAnimationFrame(loop)
       }
-      drawMic()
-    }catch{renderLiveWave(true)}
-    $('rec-state').textContent='Recording… press to stop'
-    $('mic-action-btn').setAttribute('aria-label','Stop recording')
-    announce('Recording started.')
-    const t0=performance.now();let warned=false
+      loop()
+    }catch{}
     recTimer=setInterval(()=>{
-      recSec=Math.floor((performance.now()-t0)/1000)
-      $('rec-clock').textContent='00:'+String(recSec).padStart(2,'0')
-      if(recSec>=20&&!warned){warned=true;announce('Five seconds remaining.')}
-      if(recSec>=25&&!recStoppedOnce){recStoppedOnce=true;mediaRec.stop()}
+      const now=performance.now()
+      if(!recPaused){activeElapsedMs+=now-lastTickMs}
+      lastTickMs=now
+      const s=Math.floor(activeElapsedMs/1000)
+      $('rec-timer').textContent='00:'+String(Math.min(25,s)).padStart(2,'0')
+      $('rec-remaining').textContent=`${Math.max(0,25-s)}s remaining`
+      if(s>=25&&!recStoppedOnce){recStoppedOnce=true;mediaRec.stop()}
     },200)
   }catch{
-    stopMic();recRequesting=false
-    $('rec-state').textContent='Microphone denied. Try again or import audio.'
+    stopMic();recRequesting=false;announce('Microphone permission denied. Use Import audio instead.')
   }
 }
-
-$('sarvam-consent').onchange=()=>{
-  $('review-transcribe-btn').disabled=clipTranscribed||!apiConfigured||!$('sarvam-consent').checked||!pendingBlob
+$('rec-pause-btn').onclick=()=>{
+  if(!mediaRec)return
+  if(!recPaused){mediaRec.pause?.();recPaused=true;$('rec-pause-btn').textContent='Resume';$('rec-indicator-text').textContent='Paused'}
+  else{lastTickMs=performance.now();mediaRec.resume?.();recPaused=false;$('rec-pause-btn').textContent='Pause';$('rec-indicator-text').textContent='Recording'}
 }
-$('review-transcribe-btn').onclick=async()=>{
+$('rec-discard-btn').onclick=()=>{if(confirm('Discard this recording?')){stopMic();showView('library')}}
+$('rec-import-btn').onclick=()=>$('import-input').click()
+$('import-input').onchange=e=>{const f=e.target.files[0];if(f)enterReview(f);e.target.value=''}
+
+function enterReview(blob){
+  pendingBlob=blob;if(pendingUrl)URL.revokeObjectURL(pendingUrl)
+  pendingUrl=URL.createObjectURL(blob);$('review-audio').src=pendingUrl
+  $('rec-capture').hidden=true;$('rec-review').hidden=false
+  const now=new Date().toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+  $('rev-title').value='Memory · '+now;$('rev-speaker').value=''
+  setIcon($('rev-play-btn'),'play')
+  $('rev-elapsed').textContent='0:00';$('rev-total').textContent=fmtSec(activeElapsedMs/1000)
+  drawWave($('rev-wave-svg'),DEMO_BARS,-1,[],$('review-audio'))
+  $('rev-transcribe-btn').disabled=clipTranscribed||!apiConfigured||!$('sarvam-consent').checked
+}
+$('rev-play-btn').onclick=()=>{const a=$('review-audio');const n=attachGain(a);if(n&&n.ctx.state==='suspended')n.ctx.resume().catch(()=>{});if(a.paused)a.play().catch(()=>{});else a.pause()}
+$('review-audio').onplay=()=>setIcon($('rev-play-btn'),'pause')
+$('review-audio').onpause=()=>setIcon($('rev-play-btn'),'play')
+$('review-audio').ontimeupdate=()=>{const a=$('review-audio');$('rev-elapsed').textContent=fmtSec(a.currentTime);if(Number.isFinite(a.duration))$('rev-total').textContent=fmtSec(a.duration)}
+for(const b of document.querySelectorAll('.rev-gain')){
+  b.onclick=()=>{gainVal=parseFloat(b.dataset.gain)||1;for(const o of document.querySelectorAll('.rev-gain'))o.setAttribute('aria-pressed',o===b?'true':'false');const n=attachGain($('review-audio'));if(n)n.g.gain.value=gainVal}
+}
+$('sarvam-consent').onchange=()=>{$('rev-transcribe-btn').disabled=clipTranscribed||!apiConfigured||!$('sarvam-consent').checked||!pendingBlob}
+$('rev-transcribe-btn').onclick=async()=>{
   if(clipTranscribed||!apiConfigured||!pendingBlob||!$('sarvam-consent').checked)return
   const kind=(pendingBlob.type||'audio/webm').split(';')[0]
   if(!extMap[kind]){announce('Unsupported audio format.');return}
-  $('review-transcribe-btn').disabled=true
-  $('review-transcribe-btn').textContent='Transcribing…'
-  announce('Sending clip to Sarvam Saaras…')
+  $('rev-transcribe-btn').disabled=true;$('rev-transcribe-btn').textContent='Transcribing…'
   try{
     const r=await fetch('/transcribe',{method:'POST',headers:{'Content-Type':kind,'X-BolPotli':'1'},body:pendingBlob})
     const j=await r.json()
-    if(!r.ok){
-      $('review-transcribe-btn').textContent='Transcribe with Saaras'
-      announce(j.error||'Transcription failed. Keep the original.');return
-    }
-    const wasCached=r.headers.get('X-BolPotli-Cache')==='HIT'
-    clipTranscribed=true
-    pendingTranscript=j.transcript||'';pendingLang=j.language||'';pendingWords=j.rows||[]
-    $('text').value=pendingTranscript;$('review-text-wrap').hidden=false
-    $('review-transcribe-btn').textContent=wasCached?'Loaded from cache (0 calls)':'Transcribed (1 call used)'
+    if(!r.ok){$('rev-transcribe-btn').textContent='Transcribe with Saaras';announce(j.error||'Transcription failed.');return}
+    clipTranscribed=true;pendingTranscript=j.transcript||'';pendingLang=j.language||'';pendingWords=j.rows||[]
+    $('text').value=pendingTranscript;$('rev-text-wrap').hidden=false
+    $('rev-transcribe-btn').textContent=r.headers.get('X-BolPotli-Cache')==='HIT'?'Loaded from cache':'Transcribed'
     refreshMode()
-    announce(wasCached?'Transcript loaded from cache.':'Transcript ready.')
-  }catch{
-    $('review-transcribe-btn').textContent='Transcribe with Saaras'
-    announce('Network error. Save locally.')
-  }finally{
-    $('review-transcribe-btn').disabled=clipTranscribed||!apiConfigured||!$('sarvam-consent').checked
-  }
+  }catch{$('rev-transcribe-btn').textContent='Transcribe with Saaras';announce('Network error.')}
 }
-
-$('review-save-btn').onclick=async()=>{
+$('rev-cancel-btn').onclick=()=>{if(confirm('Discard this recording?')){showView('library')}}
+$('rev-save-btn').onclick=async()=>{
   if(!pendingBlob)return
-  const nowStr=new Date().toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
-  const title=($('review-title-input')?.value||'').trim()||(recMode==='answer'?'Mustard oil answer · '+nowStr:'Voice note · '+nowStr)
-  const speaker=($('review-speaker-input')?.value||'').trim()||(recMode==='answer'?'Maa':'Unnamed speaker')
-  const tr=($('text').value||pendingTranscript||'').trim()
   const mr=await fetch('/v1/memories',{
     method:'POST',headers:HDR_JSON,
-    body:JSON.stringify({title,speaker_label:speaker,kind:'plain',language:pendingLang||'hi-IN',transcript_text:tr,words:pendingWords})
+    body:JSON.stringify({
+      title:$('rev-title').value.trim()||'Untitled memory',
+      speaker_label:$('rev-speaker').value.trim()||'Unnamed speaker',
+      kind:$('rev-kind').value,language:pendingLang||'hi-IN',
+      transcript_text:($('text').value||pendingTranscript||'').trim(),
+      words:pendingWords,
+    })
   })
   const mem=await mr.json()
   const mime=(pendingBlob.type||'audio/webm').split(';')[0]
-  const durMs=Number.isFinite($('review-audio').duration)&&$('review-audio').duration>0?Math.round($('review-audio').duration*1000):Math.max(0,recSec*1000)
-  await fetch('/v1/memories/'+mem.id+'/audio',{method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1','X-Duration-Ms':String(durMs)},body:pendingBlob})
-  document.body.removeAttribute('data-recording')
-  if(recMode==='answer'){
-    fuState='answered';fuAnswerText=tr||'Voice clarification saved separately. Original recording preserved.';fuAnswerMemId=mem.id
-    currentMem=recReturnMem;renderDetail();showView('detail');announce('Clarification attached.')
-  }else{
-    await refreshPersonal()
-    await openPersonalMemory(mem.id)
-    announce('Saved on this device.')
+  const dur=Number.isFinite($('review-audio').duration)&&$('review-audio').duration>0?Math.round($('review-audio').duration*1000):Math.round(activeElapsedMs)
+  await fetch('/v1/memories/'+mem.id+'/audio',{method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1','X-Duration-Ms':String(dur)},body:pendingBlob})
+  if(fuTargetId){
+    await fetch('/v1/followups/'+fuTargetId+'/answer',{method:'POST',headers:HDR_JSON,body:JSON.stringify({answer_text:pendingTranscript||'Voice clarification attached',answer_memory_id:mem.id})})
   }
+  await loadLibrary();openPersonal(mem.id,false)
 }
 
-// ---- Boot into the exact initial acceptance state ----
-renderDetail()
-renderLiveWave(false)
-renderSidebar()
-refreshPersonal().then(()=>renderSidebar())
+// Boot cleanly to Library Home (zero paid calls)
+refreshMode()
+loadLibrary()
 </script>
 </body>
 </html>
