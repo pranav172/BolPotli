@@ -55,3 +55,14 @@
 - **Automated checks:**
   - `python -m unittest test_day1.py tests/test_domain.py tests/test_http.py -v`: **20/20 passed** (2.64s).
   - `python evals/run_eval.py`: **30/30 passed**.
+
+## 2026-12-26 — Day 2 (`v0.7.0`) · Grounded Multilingual Search & Single-Call Agent Coordinator
+
+- **User-visible upgrades:**
+  - **Phase 1 UI:** Max `1440px` desktop workspace, `312px` sidebar, inline rename/speaker/type editing, `0.75× / 1× / 1.25× / 1.5×` playback speed, `+6 dB / +12 dB` playback gain with `DynamicsCompressorNode`, sustained low-microphone warning, real duration metadata (`X-Duration-Ms`).
+  - **Phase 2 Search:** Prominent zero-cost search bar above the detail view wired to `POST /v1/search` supporting English, Hindi, and Romanized Hindi aliases with **`SUPPORTED` / `AMBIGUOUS` / `ABSENT`** states and `Play from <timestamp>`.
+  - **Phase 3 Agent Coordinator (`bolpotli/coordinator.py`):** 7 typed tools (`classify_memory`, `extract_structured_knowledge`, `validate_evidence`, `identify_missing_information`, `generate_followup`, `retrieve_memory`, `attach_clarification`) with **at most one Sarvam 105B call per organise**, strict `memory_id` / `asset_id` / `transcript_revision` / `first_word` / `last_word` validation, and zero recipe follow-ups on personal stories/messages.
+  - **Phase 4 Follow-ups:** `Record answer`, `Skip`, and `Answer later` (`POST /v1/followups/{id}/defer`) persisted in SQLite and restored on reload.
+  - **Phase 5 Cost controls:** Persistent `ai_cache` table, `idempotency_keys` table (`X-Idempotency-Key`), in-flight request locking per `(memory_id, operation)`, configurable `BOLPOTLI_DAILY_BUDGET_INR` daily spend limit (`429 budget_exceeded`), and live spend readout in the header pill.
+- **Automated checks:** `30/30` unit/HTTP tests + `30/30` evals (pending final confirmation run below).
+- **Manual checks still pending:** Live Sarvam 105B test call with rotated key, real browser visual QA at `320 / 390 / 768 / 1024 / 1440px`, and screen-reader audit.

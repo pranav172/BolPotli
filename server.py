@@ -14,7 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from bolpotli.config import ALLOWED_MIME, DEFAULT_PORT, HOST_ADDR, MAX_AUDIO_BYTES, ROOT, get_data_dir
+from bolpotli.config import ALLOWED_MIME, DEFAULT_PORT, HOST_ADDR, MAX_AUDIO_BYTES, ROOT, get_daily_budget_inr, get_data_dir
 from bolpotli.db import Database
 from bolpotli.evidence import legacy_phrases_from_raw, time_ok  # noqa: F401
 from bolpotli.sarvam import SarvamClient, build_multipart_stt
@@ -192,11 +192,14 @@ class App(BaseHTTPRequestHandler):
             with CACHE_LOCK:
                 calls = SESSION_API_CALLS
                 cached_count = len(TRANSCRIBE_CACHE)
+            svc = get_service()
             return self.send(200, {
                 "configured": bool(KEY),
-                "version": "0.6.1",
+                "version": "0.7.0",
                 "session_api_calls": calls,
                 "cached_fingerprints": cached_count,
+                "daily_spend_inr": svc.daily_spend_inr(),
+                "daily_budget_inr": get_daily_budget_inr(),
             })
 
         svc = get_service()
@@ -290,6 +293,11 @@ class App(BaseHTTPRequestHandler):
         svc = get_service()
         try:
             if path == "/v1/memories":
+                idem = (self.headers.get("X-Idempotency-Key") or "").strip()[:120]
+                if idem:
+                    prev = svc.db.query_one("SELECT response_json, status_code FROM idempotency_keys WHERE idem_key = ? AND endpoint = '/v1/memories'", (idem,))
+                    if prev:
+                        return self.send(prev["status_code"], json.loads(prev["response_json"]))
                 body = self._read_json()
                 mem = svc.create_memory(
                     title=body.get("title", "Untitled memory"),
@@ -301,6 +309,11 @@ class App(BaseHTTPRequestHandler):
                     raw_words=body.get("words"),
                     approx_date=body.get("approx_date"),
                 )
+                if idem:
+                    svc.db.execute(
+                        "INSERT OR IGNORE INTO idempotency_keys (idem_key, endpoint, response_json, status_code, created_at) VALUES (?, '/v1/memories', ?, 201, ?)",
+                        (idem, json.dumps(mem, ensure_ascii=False), 0),
+                    )
                 return self.send(201, mem)
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/audio", path)
@@ -365,6 +378,11 @@ class App(BaseHTTPRequestHandler):
             m = _match(r"/v1/followups/([a-zA-Z0-9_-]+)/skip", path)
             if m:
                 fu = svc.skip_followup(m.group(1))
+                return self.send(200, fu)
+
+            m = _match(r"/v1/followups/([a-zA-Z0-9_-]+)/defer", path)
+            if m:
+                fu = svc.defer_followup(m.group(1))
                 return self.send(200, fu)
 
             if path == "/v1/assistant/speak":

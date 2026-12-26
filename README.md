@@ -10,24 +10,23 @@ An open-source, privacy-first multilingual voice archive for family recipes, mem
 
 ---
 
-## Current Status (`v0.5.0`)
+## Current Status (`v0.7.0` — Day 2 Complete)
 
 | Layer | Status | Verified Proof |
 |---|---|---|
-| Local capture & replay (≤25s mic / ≤30s upload) | Working | Day 1 `POST /transcribe`, native `<audio>`, download original |
+| Local capture & replay (≤25s mic / ≤30s upload) | Working | Day 1 `POST /transcribe`, live waveform, `autoGainControl`, low-mic warning |
 | Durable private archive & immutable originals | Working | SQLite (`data/bolpotli.db`) + SHA-256 verified blob store (`data/blobs/`) |
 | Transcript revisions & optimistic concurrency | Working | Raw revision preserved; stale `expected_revision` returns `409 Conflict` |
-| Word IDs & evidence-linked structuring | Working | `bolpotli/evidence.py` + **Sarvam 105B** adapter with safe offline fallback |
-| Grounded English ↔ Hindi search & abstention | Working | Bilingual alias search returning `supported`, `ambiguous`, or `absent` |
-| Separate follow-up Q&A | Working | Follow-up answers stored as separate memories; original untouched |
-| Cook mode | Working | Large step view, `0.75× / 1× / 1.25×` playback speed, original audio link |
-| Controlled read-only invitations & revocation | Working | SHA-256 hashed tokens, expiry, immediate revoke (`404` on stale token) |
-| Export & tombstoned delete | Working | Portable `bolpotli.export.v1` JSON + purged audio blobs & revoked grants |
-| Labelled demo samples | Working | Built-in fictional *Aloo chokha* recipe & *First train journey* story |
-| Automated tests | **20/20 passed** | `test_day1.py` + `tests/test_domain.py` + `tests/test_http.py` (3.11s) |
+| Single-call Agent Coordinator (`bolpotli/coordinator.py`) | Working | 7 typed tools, **Sarvam 105B** single-call extract + strict local span validation + offline fallback |
+| Grounded English / Hindi / Romanized Hindi search | Working | Prominent zero-cost search bar returning `SUPPORTED`, `AMBIGUOUS`, or `ABSENT` + `Play from <timestamp>` |
+| Follow-up workflow (`Record answer` / `Skip` / `Answer later`) | Working | Max 1 question at a time, separate answer recording, persisted in SQLite, none for stories/messages |
+| Custom player controls | Working | Speed `0.75× / 1× / 1.25× / 1.5×`, `+6 dB / +12 dB` boost with `DynamicsCompressorNode`, inline rename/speaker/kind |
+| API cost controls | Working | SHA-256 STT cache, SQLite `ai_cache`, `X-Idempotency-Key`, in-flight locking, `BOLPOTLI_DAILY_BUDGET_INR` limit, live header counter |
+| Automated tests | **30/30 passed** | `test_day1.py` + `test_domain.py` + `test_http.py` + `test_day2.py` |
 | Evaluation harness | **30/30 passed** | `evals/run_eval.py` against `evals/cases.jsonl` |
-| Live Sarvam API verification | Pending local run | Requires user-supplied rotated key at the hidden terminal prompt |
-| Screen-reader & mobile device testing | Pending manual | NVDA / TalkBack / VoiceOver walkthrough not yet executed |
+| Live Saaras v4 call | **Verified (Day 1)** | Real 12s Hindi recording transcribed with word-timed phrases (`0:01`, `0:04`, `0:10`) |
+| Live Sarvam 105B verification | Pending local run | Requires explicit user confirmation with configured key |
+| Screen-reader & multi-viewport manual QA | Pending manual | NVDA / TalkBack / VoiceOver walkthrough not yet executed |
 
 ---
 

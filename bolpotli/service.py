@@ -4,9 +4,12 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+import threading
+import time
 from typing import Any
 
-from .config import ALLOWED_KINDS, ALLOWED_MIME, MAX_AUDIO_BYTES
+from .config import ALLOWED_KINDS, ALLOWED_MIME, MAX_AUDIO_BYTES, get_daily_budget_inr
+from .coordinator import AgentCoordinator, make_cache_key
 from .db import Database, now_ms
 from .evidence import (
     build_phrases,
@@ -43,7 +46,40 @@ class BolPotliService:
         self.db = db
         self.blobs = blobs
         self.sarvam = sarvam or SarvamClient("")
+        self.coordinator = AgentCoordinator(self.sarvam)
+        self._inflight_lock = threading.Lock()
+        self._inflight: set[tuple[str, str]] = set()
         self.ensure_samples()
+
+    def daily_spend_inr(self) -> float:
+        day_start = int(time.time() // 86400) * 86400 * 1000
+        row = self.db.query_one(
+            "SELECT COALESCE(SUM(estimated_inr), 0.0) AS total FROM usage_ledger WHERE created_at >= ? AND status = 'ok'",
+            (day_start,),
+        )
+        return round(float((row or {}).get("total") or 0.0), 4)
+
+    def _check_budget(self, estimated_inr: float) -> None:
+        budget = get_daily_budget_inr()
+        spent = self.daily_spend_inr()
+        if budget > 0 and (spent + estimated_inr) > budget:
+            raise ServiceError(
+                429,
+                "budget_exceeded",
+                f"Daily spending limit (₹{budget:.2f}) reached. Current spend: ₹{spent:.2f}.",
+            )
+
+    def _acquire_inflight(self, memory_id: str, operation: str) -> None:
+        key = (memory_id, operation)
+        with self._inflight_lock:
+            if key in self._inflight:
+                raise ServiceError(429, "request_in_flight", "This operation is already running. Please wait.")
+            self._inflight.add(key)
+
+    def _release_inflight(self, memory_id: str, operation: str) -> None:
+        key = (memory_id, operation)
+        with self._inflight_lock:
+            self._inflight.discard(key)
 
     # ---------- Seed labelled fictional samples ----------
     def ensure_samples(self) -> None:
@@ -361,12 +397,16 @@ class BolPotliService:
         if not asset:
             raise ServiceError(400, "no_audio", "Attach or record an audio clip first.")
         self.record_consent(memory_id, "transcribe_saaras", True, owner_id)
+        self._check_budget(0.20)
+        self._acquire_inflight(memory_id, "transcribe")
         data = self.blobs.get(asset["object_key"])
         try:
             res = self.sarvam.transcribe_saaras(data, asset["mime_type"], language_code or row["language"])
         except ProviderError as e:
             self._record_usage("transcribe", "saaras:v4", f"error_{e.status_code}", 0, 0.0, memory_id)
             raise ServiceError(502 if e.status_code >= 400 else e.status_code, "provider_error", e.message) from e
+        finally:
+            self._release_inflight(memory_id, "transcribe")
 
         new_rev = row["revision"] + 1
         ts = now_ms()
@@ -433,7 +473,7 @@ class BolPotliService:
         self._audit("edit_transcript", "ok", memory_id, owner_id)
         return self.get_memory(memory_id, owner_id=owner_id)
 
-    # ---------- Organise into recipe / skill / story ----------
+    # ---------- Organise into recipe / skill / story via single-call AgentCoordinator ----------
     def organise_memory(
         self,
         memory_id: str,
@@ -453,35 +493,53 @@ class BolPotliService:
         words = self.db.loads_json(tr["words_json"], [])
         phrases = self.db.loads_json(tr["phrases_json"], [])
         asset_id = tr["asset_id"]
-        model_used = "offline-deterministic-v1"
-        payload: dict[str, Any]
+        existing_fus = self.db.query_all("SELECT * FROM followups WHERE memory_id = ?", (memory_id,))
 
-        if use_live_llm and self.sarvam.configured and not row["is_sample"]:
-            try:
-                payload, latency_ms = self.sarvam.organise_with_105b(
-                    kind=target_kind,
-                    title=row["title"],
-                    language=row["language"],
-                    phrases=phrases,
-                    words=words,
-                    asset_id=asset_id,
-                    revision=row["revision"],
-                )
-                model_used = "sarvam-105b"
-                self._record_usage("organise", "sarvam-105b", "ok", latency_ms, 0.06, memory_id)
-            except Exception as e:
-                # Safe honest fallback: never crash or lose the recording
-                self._record_usage("organise", "sarvam-105b", "fallback_offline", 0, 0.0, memory_id)
-                payload = deterministic_organise(
-                    {"id": memory_id, "title": row["title"], "language": row["language"], "revision": row["revision"], "asset_id": asset_id},
-                    words, phrases, target_kind,
-                )
-                payload["fallback_reason"] = str(e)[:120]
+        requested_model = "sarvam-105b" if (use_live_llm and self.sarvam.configured and not row["is_sample"]) else "offline-deterministic-v1"
+        cache_key = make_cache_key("organise", tr["text"], requested_model, target_kind, row["revision"])
+        cached_row = self.db.query_one("SELECT response_json, model FROM ai_cache WHERE cache_key = ?", (cache_key,))
+        if cached_row:
+            payload = self.db.loads_json(cached_row["response_json"], {})
+            model_used = cached_row["model"]
+            payload["cached"] = True
         else:
-            payload = deterministic_organise(
-                {"id": memory_id, "title": row["title"], "language": row["language"], "revision": row["revision"], "asset_id": asset_id},
-                words, phrases, target_kind,
-            )
+            if requested_model == "sarvam-105b":
+                self._check_budget(0.06)
+            self._acquire_inflight(memory_id, "organise")
+            try:
+                coord = self.coordinator.coordinate_memory(
+                    memory={
+                        "id": memory_id,
+                        "title": row["title"],
+                        "language": row["language"],
+                        "revision": row["revision"],
+                        "asset_id": asset_id,
+                        "is_sample": bool(row["is_sample"]),
+                    },
+                    words=words,
+                    phrases=phrases,
+                    transcript_text=tr["text"],
+                    kind_hint=target_kind,
+                    existing_followups=existing_fus,
+                    use_live_llm=use_live_llm,
+                )
+            finally:
+                self._release_inflight(memory_id, "organise")
+            payload = coord["derivative"]
+            payload["decision"] = coord["decision"]
+            payload["rejected_spans_count"] = len(coord["rejected_spans"])
+            payload["cached"] = False
+            model_used = coord["model_used"]
+            if requested_model == "sarvam-105b":
+                if model_used == "sarvam-105b":
+                    self._record_usage("organise", "sarvam-105b", "ok", coord["latency_ms"], 0.06, memory_id)
+                else:
+                    self._record_usage("organise", "sarvam-105b", "fallback_offline", 0, 0.0, memory_id)
+            if model_used == requested_model:
+                self.db.execute(
+                    "INSERT OR REPLACE INTO ai_cache (cache_key, operation, model, response_json, created_at) VALUES (?, 'organise', ?, ?, ?)",
+                    (cache_key, model_used, json.dumps(payload, ensure_ascii=False), now_ms()),
+                )
 
         ts = now_ms()
         self.db.execute("UPDATE derivatives SET stale=1 WHERE memory_id=?", (memory_id,))
@@ -606,6 +664,20 @@ class BolPotliService:
             raise ServiceError(404, "not_found", "Follow-up question not found.")
         self.db.execute(
             "UPDATE followups SET status='skipped', updated_at=? WHERE id=?",
+            (now_ms(), followup_id),
+        )
+        return self.db.query_one("SELECT * FROM followups WHERE id = ?", (followup_id,)) or {}
+
+    def defer_followup(self, followup_id: str, *, owner_id: str = "local") -> dict[str, Any]:
+        fu = self.db.query_one(
+            """SELECT f.* FROM followups f JOIN memories m ON f.memory_id = m.id
+            WHERE f.id = ? AND m.owner_id = ? AND m.deleted_at IS NULL""",
+            (followup_id, owner_id),
+        )
+        if not fu:
+            raise ServiceError(404, "not_found", "Follow-up question not found.")
+        self.db.execute(
+            "UPDATE followups SET status='later', updated_at=? WHERE id=?",
             (now_ms(), followup_id),
         )
         return self.db.query_one("SELECT * FROM followups WHERE id = ?", (followup_id,)) or {}

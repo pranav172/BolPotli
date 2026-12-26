@@ -94,7 +94,8 @@ class TestBolPotliDomain(unittest.TestCase):
         d = res["derivative"]["data"]
         self.assertTrue(len(d["steps"]) >= 2)
         self.assertTrue(len(d["asides"]) >= 1)
-        self.assertTrue(any(q["field"] == "salt" for q in d["open_questions"]))
+        self.assertEqual(len(d["open_questions"]), 1)
+        self.assertTrue(any(q["field"] == "salt" for q in d["missing_fields"]))
         oil_ings = [i for i in d["ingredients"] if "oil" in i["name"]]
         self.assertTrue(oil_ings and oil_ings[0]["amount_spoken"] == "थोड़ा")
         self.assertIsNone(oil_ings[0]["normalized_amount"])

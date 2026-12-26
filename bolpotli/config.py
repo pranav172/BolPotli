@@ -31,3 +31,12 @@ def get_data_dir() -> Path:
 
 def get_api_key(override: str = "") -> str:
     return (override or os.environ.get("SARVAM_API_KEY", "")).strip()
+
+
+def get_daily_budget_inr() -> float:
+    raw = os.environ.get("BOLPOTLI_DAILY_BUDGET_INR", "50.0").strip()
+    try:
+        val = float(raw)
+        return val if val >= 0 else 50.0
+    except ValueError:
+        return 50.0

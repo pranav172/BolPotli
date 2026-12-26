@@ -50,18 +50,18 @@ html,body{
 [hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
 
-/* Full-screen calm workspace — uses full viewport width */
+/* Full-screen calm workspace — capped at 1440px */
 .app-frame{
-  width:100%;
+  width:min(100%,1440px);
   min-height:100vh;
-  margin:0;
+  margin:0 auto;
   border:none;
   border-radius:0;
-  padding:20px 40px 48px;
+  padding:20px 32px 48px;
   background:var(--paper);
   display:flex;
   flex-direction:column;
-  gap:24px;
+  gap:20px;
 }
 
 /* Header */
@@ -129,8 +129,8 @@ button,input,select,textarea{font:inherit;color:inherit}
   width:100%;
   flex:1;
   display:grid;
-  grid-template-columns:320px 1px minmax(0,1fr);
-  gap:0 40px;
+  grid-template-columns:312px 1px minmax(0,1fr);
+  gap:0 36px;
   align-items:start;
 }
 .shell-divider{
@@ -177,11 +177,40 @@ button,input,select,textarea{font:inherit;color:inherit}
 .detail-title{
   font-family:Georgia,"Times New Roman",serif;
   font-weight:400;
-  font-size:clamp(2rem,4.5vw,3.1rem);
-  line-height:1.25;
+  font-size:clamp(2.25rem,3vw,2.75rem);
+  line-height:1.2;
   letter-spacing:-0.8px;
   margin:0;
   overflow-wrap:anywhere;
+}
+.inline-meta-bar{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;
+}
+.inline-edit{
+  padding:6px 10px;border-radius:8px;border:1px solid transparent;
+  background:transparent;color:var(--muted);font-size:14px;width:auto;min-width:110px;
+}
+.inline-edit:hover,.inline-edit:focus{
+  border-color:var(--divider);background:var(--surface,var(--paper));color:var(--ink);
+}
+.detail-search-bar{
+  display:flex;gap:8px;align-items:center;margin-bottom:4px;
+}
+.search-results-panel{
+  background:var(--followup);border-radius:12px;padding:14px;
+  display:flex;flex-direction:column;gap:10px;
+}
+.search-state-badge{
+  display:inline-flex;align-items:center;font-size:12px;font-weight:600;
+  padding:2px 8px;border-radius:999px;background:var(--selected);color:var(--accent);
+}
+.search-hit{
+  display:flex;flex-direction:column;gap:4px;padding:10px;
+  border-radius:8px;background:var(--paper);border:1px solid var(--divider);
+}
+.low-mic-warn{
+  font-size:13px;color:var(--accent);font-weight:500;
+  background:var(--selected);padding:8px 12px;border-radius:8px;margin:0;
 }
 .api-pill{
   font-size:12px;font-weight:500;color:var(--muted);
@@ -365,7 +394,8 @@ button,input,select,textarea{font:inherit;color:inherit}
   body:not([data-recording="true"]) .mobile-rec-bar{display:flex}
 }
 @media(max-width:650px){
-  .app-frame{padding:16px 16px 32px}
+  .app-frame{padding:16px 16px 96px}
+  .detail-title{font-size:clamp(1.75rem,6vw,2rem)}
 }
 /* Narrow header adjustments at <=370px */
 @media(max-width:370px){
@@ -422,8 +452,17 @@ button,input,select,textarea{font:inherit;color:inherit}
 
     <div class="shell-divider" aria-hidden="true"></div>
 
-    <!-- RIGHT WORKSPACE: Detail / List / Record -->
-    <div style="min-width:0;width:100%">
+    <!-- RIGHT WORKSPACE: Prominent Search + Detail / List / Record -->
+    <div style="min-width:0;width:100%;display:flex;flex-direction:column;gap:14px">
+    <!-- Phase 2: Prominent zero-cost grounded multilingual search above detail view -->
+    <form id="global-search-form" class="detail-search-bar" role="search" aria-label="Search all recordings">
+      <label for="global-search-input" class="sr-only">Ask or search recordings (Hindi, English, or Romanized Hindi)</label>
+      <input type="search" id="global-search-input" class="search-input" placeholder='Ask or search — e.g. "When to add cumin?", "Maa ne jeera kab dalne ko kaha tha?"'>
+      <button type="submit" class="rec-btn-secondary" style="white-space:nowrap">Search</button>
+      <button type="button" class="fu-skip-btn" id="global-search-clear" hidden style="white-space:nowrap">Clear</button>
+    </form>
+    <div id="global-search-results" class="search-results-panel" hidden></div>
+
     <!-- VIEW 1: DETAIL (Initial state: Aloo chokha, Recipe tab, Row 2 active at 0:08) -->
     <div id="view-detail" class="view-stack">
       <button type="button" class="back-btn" id="back-to-list-btn">
@@ -437,6 +476,22 @@ button,input,select,textarea{font:inherit;color:inherit}
           <span id="detail-sample-tag" class="sample-tag">Sample</span>
         </div>
         <h1 id="detail-title" class="detail-title">Aloo chokha</h1>
+        <div class="inline-meta-bar" id="inline-meta-bar" hidden>
+          <label for="inline-title" class="sr-only">Rename recording</label>
+          <input type="text" id="inline-title" class="inline-edit" placeholder="Title">
+          <label for="inline-speaker" class="sr-only">Edit speaker</label>
+          <input type="text" id="inline-speaker" class="inline-edit" placeholder="Speaker">
+          <label for="inline-kind" class="sr-only">Recording type</label>
+          <select id="inline-kind" class="inline-edit">
+            <option value="recipe">Recipe</option>
+            <option value="skill">Skill</option>
+            <option value="story">Story</option>
+            <option value="message">Message</option>
+            <option value="plain">Plain note</option>
+          </select>
+          <button type="button" class="gain-btn" id="inline-save-meta">Save details</button>
+          <button type="button" class="gain-btn" id="organise-105b-btn">Organise steps</button>
+        </div>
       </div>
 
       <!-- Audio player + 68-bar SVG waveform -->
@@ -454,10 +509,15 @@ button,input,select,textarea{font:inherit;color:inherit}
         <audio controls id="detail-audio" class="sr-only" aria-label="Original recording"></audio>
       </div>
       <div class="gain-row" id="gain-row" hidden>
-        <span>Playback volume</span>
+        <span>Volume</span>
         <button type="button" class="gain-btn" data-gain="1" aria-pressed="true">Original</button>
         <button type="button" class="gain-btn" data-gain="2" aria-pressed="false">+6 dB</button>
         <button type="button" class="gain-btn" data-gain="4" aria-pressed="false">+12 dB</button>
+        <span style="margin-left:10px">Speed</span>
+        <button type="button" class="gain-btn speed-btn" data-speed="0.75" aria-pressed="false">0.75×</button>
+        <button type="button" class="gain-btn speed-btn" data-speed="1" aria-pressed="true">1×</button>
+        <button type="button" class="gain-btn speed-btn" data-speed="1.25" aria-pressed="false">1.25×</button>
+        <button type="button" class="gain-btn speed-btn" data-speed="1.5" aria-pressed="false">1.5×</button>
       </div>
 
       <!-- Underlined tabs -->
@@ -503,6 +563,7 @@ button,input,select,textarea{font:inherit;color:inherit}
           <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
         </button>
         <p class="rec-state" id="rec-state">Ready to record</p>
+        <p class="low-mic-warn" id="low-mic-warn" hidden>Low microphone signal detected. Move closer or check your input volume.</p>
         <p class="rec-limit">Up to 25 seconds · WAV, MP3, WebM, Ogg, AAC or M4A (max 6 MiB)</p>
         <div class="rec-controls">
           <button type="button" class="rec-btn-secondary" id="rec-import-btn">Import audio</button>
@@ -654,7 +715,9 @@ function refreshMode(){
   return fetch('/mode').then(r=>r.json()).then(j=>{
     apiConfigured=!!j.configured
     const n=j.session_api_calls||0
-    if($('api-counter'))$('api-counter').textContent=n+' API '+(n===1?'call':'calls')
+    const spend=typeof j.daily_spend_inr==='number'?j.daily_spend_inr.toFixed(2):'0.00'
+    const budget=typeof j.daily_budget_inr==='number'?j.daily_budget_inr.toFixed(0):'50'
+    if($('api-counter'))$('api-counter').textContent=n+' API '+(n===1?'call':'calls')+' · ₹'+spend+'/₹'+budget
   }).catch(()=>{apiConfigured=false})
 }
 refreshMode()
@@ -851,6 +914,13 @@ function renderFollowup(){
     p.append(undo);box.append(p);return
   }
 
+  if(fuState==='later'){
+    const p=document.createElement('p');p.className='fu-confirm';p.textContent='Saved for later. '
+    const undo=document.createElement('button');undo.type='button';undo.className='fu-link-btn';undo.textContent='Show question'
+    undo.onclick=()=>{fuState='open';renderFollowup()}
+    p.append(undo);box.append(p);return
+  }
+
   if(fuState==='answered'){
     const cap=document.createElement('div');cap.className='fu-caption';cap.append(makeMsgIcon(),'Clarification attached')
     const p=document.createElement('p');p.className='fu-confirm';p.textContent=fuAnswerText||'Voice answer saved separately. Original recording preserved.'
@@ -872,9 +942,17 @@ function renderFollowup(){
   const recBtn=document.createElement('button');recBtn.type='button';recBtn.className='fu-record-btn'
   recBtn.append(makeMicIcon(),'Record answer')
   recBtn.onclick=()=>openRecorder('answer')
+  const laterBtn=document.createElement('button');laterBtn.type='button';laterBtn.className='fu-skip-btn';laterBtn.textContent='Answer later'
+  laterBtn.onclick=async()=>{
+    fuState='later';renderFollowup();announce('Saved follow-up for later.')
+    if(fu.id){await fetch('/v1/followups/'+fu.id+'/defer',{method:'POST',headers:HDR}).catch(()=>{})}
+  }
   const skipBtn=document.createElement('button');skipBtn.type='button';skipBtn.className='fu-skip-btn';skipBtn.textContent='Skip'
-  skipBtn.onclick=()=>{fuState='skipped';renderFollowup();announce('Question skipped.')}
-  acts.append(recBtn,skipBtn)
+  skipBtn.onclick=async()=>{
+    fuState='skipped';renderFollowup();announce('Question skipped.')
+    if(fu.id){await fetch('/v1/followups/'+fu.id+'/skip',{method:'POST',headers:HDR}).catch(()=>{})}
+  }
+  acts.append(recBtn,laterBtn,skipBtn)
   box.append(cap,hi,en,acts)
 }
 
@@ -882,6 +960,15 @@ function renderDetail(){
   $('detail-title').textContent=currentMem.title
   $('detail-meta').textContent=[currentMem.speaker,currentMem.langLabel,currentMem.date].filter(Boolean).join(' · ')
   $('detail-sample-tag').hidden=!currentMem.isSample
+  if($('inline-meta-bar')){
+    const isPersonal=!currentMem.isSample
+    $('inline-meta-bar').hidden=!isPersonal
+    if(isPersonal){
+      $('inline-title').value=currentMem.title
+      $('inline-speaker').value=currentMem.speaker==='Unnamed speaker'?'':currentMem.speaker
+      $('inline-kind').value=currentMem.kind||'plain'
+    }
+  }
 
   const hasRecipe=(currentMem.rows||[]).some(r=>r.en&&r.hi)&&currentMem.id==='sample_aloo_chokha'
   $('tab-recipe').hidden=!hasRecipe
@@ -917,8 +1004,8 @@ $('tab-recipe').onclick=()=>{
   renderDetail()
 }
 
-// Playback volume boost via Web Audio GainNode (preserves original bytes)
-let gainCtx=null,gainNode=null,gainVal=1
+// Playback volume boost via Web Audio DynamicsCompressorNode + GainNode (preserves original bytes)
+let gainCtx=null,gainNode=null,compNode=null,gainVal=1
 function ensureGain(){
   if(gainCtx)return
   try{
@@ -926,16 +1013,118 @@ function ensureGain(){
     gainCtx=new AC()
     const src=gainCtx.createMediaElementSource($('detail-audio'))
     gainNode=gainCtx.createGain()
+    compNode=gainCtx.createDynamicsCompressor()
+    compNode.threshold.value=-18
+    compNode.knee.value=20
+    compNode.ratio.value=6
     gainNode.gain.value=gainVal
-    src.connect(gainNode);gainNode.connect(gainCtx.destination)
+    src.connect(gainNode);gainNode.connect(compNode);compNode.connect(gainCtx.destination)
   }catch{}
 }
-for(const gb of document.querySelectorAll('.gain-btn')){
+for(const gb of document.querySelectorAll('.gain-btn:not(.speed-btn)')){
   gb.onclick=()=>{
     gainVal=parseFloat(gb.dataset.gain)||1
-    for(const o of document.querySelectorAll('.gain-btn'))o.setAttribute('aria-pressed',o===gb?'true':'false')
+    for(const o of document.querySelectorAll('.gain-btn:not(.speed-btn)'))o.setAttribute('aria-pressed',o===gb?'true':'false')
     if(gainNode)gainNode.gain.value=gainVal
   }
+}
+for(const sb of document.querySelectorAll('.speed-btn')){
+  sb.onclick=()=>{
+    const sp=parseFloat(sb.dataset.speed)||1
+    $('detail-audio').playbackRate=sp
+    for(const o of document.querySelectorAll('.speed-btn'))o.setAttribute('aria-pressed',o===sb?'true':'false')
+  }
+}
+
+// Inline metadata save & explicit Sarvam 105B organise
+if($('inline-save-meta'))$('inline-save-meta').onclick=async()=>{
+  if(!currentMemoryId()||currentMem.isSample)return
+  const r=await fetch('/v1/memories/'+encodeURIComponent(currentMem.id),{
+    method:'PATCH',headers:HDR_JSON,
+    body:JSON.stringify({
+      title:$('inline-title').value.trim()||currentMem.title,
+      speaker_label:$('inline-speaker').value.trim()||'Unnamed speaker',
+      kind:$('inline-kind').value,
+    })
+  })
+  if(r.ok){
+    await refreshPersonal()
+    await openPersonalMemory(currentMem.id)
+    announce('Recording details saved.')
+  }
+}
+if($('organise-105b-btn'))$('organise-105b-btn').onclick=async()=>{
+  if(!currentMemoryId()||currentMem.isSample)return
+  let useLive=false
+  if(apiConfigured){
+    useLive=confirm('Send this transcript to Sarvam 105B for recipe/step extraction? Cancel uses offline structuring (0 API calls).')
+  }
+  $('organise-105b-btn').disabled=true
+  try{
+    const r=await fetch('/v1/memories/'+encodeURIComponent(currentMem.id)+'/organise',{
+      method:'POST',headers:HDR_JSON,
+      body:JSON.stringify({kind:$('inline-kind').value,use_live_llm:useLive})
+    })
+    if(r.ok){
+      await refreshMode()
+      await openPersonalMemory(currentMem.id)
+      announce(useLive?'Structured with Sarvam 105B (or cached/fallback).':'Structured locally (0 API calls).')
+    }
+  }finally{$('organise-105b-btn').disabled=false}
+}
+function currentMemoryId(){return currentMem?.id||null}
+
+// Phase 2: Prominent zero-cost grounded multilingual search
+if($('global-search-form'))$('global-search-form').onsubmit=async e=>{
+  e.preventDefault()
+  const q=($('global-search-input').value||'').trim()
+  if(!q)return
+  const r=await fetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q})})
+  const j=await r.json()
+  const panel=$('global-search-results');panel.replaceChildren()
+  $('global-search-clear').hidden=false
+  panel.hidden=false
+
+  const head=document.createElement('div');head.style.display='flex';head.style.gap='8px';head.style.alignItems='center';head.style.flexWrap='wrap'
+  const badge=document.createElement('span');badge.className='search-state-badge'
+  badge.textContent=(j.status||'absent').toUpperCase()
+  const msg=document.createElement('span');msg.style.fontSize='14px';msg.style.color='var(--muted)'
+  msg.textContent=j.message||''
+  head.append(badge,msg);panel.append(head)
+
+  if(j.status==='absent'){
+    const p=document.createElement('p');p.style.margin='0';p.style.fontSize='14px';p.textContent=j.suggested_followup||"I couldn't find that in your recordings."
+    panel.append(p);return
+  }
+  for(const m of (j.matches||[])){
+    const hit=document.createElement('div');hit.className='search-hit'
+    const top=document.createElement('div');top.style.display='flex';top.style.justifyContent='space-between';top.style.gap='8px';top.style.flexWrap='wrap'
+    const title=document.createElement('strong');title.style.fontSize='14px'
+    title.textContent=m.title+' — '+m.speaker_label+(m.is_sample?' (Sample)':'')
+    const ts=document.createElement('span');ts.className='step-time'
+    ts.textContent=(m.window&&m.window.available)?formatSec(m.window.start_ms/1000):'—'
+    top.append(title,ts)
+    const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='15px';ex.dir='auto';ex.lang=m.language||'';ex.textContent=m.excerpt
+    const playBtn=document.createElement('button');playBtn.type='button';playBtn.className='fu-link-btn';playBtn.style.alignSelf='flex-start'
+    playBtn.textContent=(m.window&&m.window.available)?('Play from '+formatSec(m.window.start_ms/1000)):'Open recording'
+    playBtn.onclick=async()=>{
+      const targetMs=(m.window&&m.window.available)?m.window.start_ms:null
+      if(m.is_sample){
+        currentMem=m.memory_id==='sample_patna_train'?TRAIN_FIXTURE:ALOO_FIXTURE
+        activeTab='transcript';activeRow=0;renderDetail();showView('detail');renderSidebar()
+      }else{
+        await openPersonalMemory(m.memory_id)
+        if(targetMs!==null&&$('detail-audio').getAttribute('src')){
+          $('detail-audio').currentTime=Math.max(0,targetMs/1000)
+          $('detail-audio').play().catch(()=>{})
+        }
+      }
+    }
+    hit.append(top,ex,playBtn);panel.append(hit)
+  }
+}
+if($('global-search-clear'))$('global-search-clear').onclick=()=>{
+  $('global-search-input').value='';$('global-search-results').hidden=true;$('global-search-clear').hidden=true
 }
 
 $('play-btn').onclick=()=>{
@@ -1014,12 +1203,26 @@ async function openPersonalMemory(id){
     barStart:Math.floor((i/count)*68),
     barEnd:Math.min(67,Math.floor(((i+1)/count)*68)-1),
   })):[{time:'0:00',sec:0,hi:m.transcript?.text||'Audio saved on this device.',en:'',barStart:0,barEnd:67}]
+  const savedFu=(m.followups||[]).find(f=>f.status==='open'||f.status==='later'||f.status==='skipped'||f.status==='answered')
+  const openQ=m.derivative?.data?.open_questions?.[0]
+  let fuObj=null
+  if(openQ){
+    fuObj={id:savedFu?.id||null,field:openQ.field,caption:'One detail to ask '+(m.speaker_label||'the speaker'),hi:openQ.prompt_hi||openQ.field,en:openQ.prompt_en||''}
+    fuState=savedFu?savedFu.status:'open'
+    fuAnswerText=savedFu?.answer_text||''
+    fuAnswerMemId=savedFu?.answer_memory_id||null
+  }else if(savedFu){
+    fuObj={id:savedFu.id,field:savedFu.field_name,caption:'Follow-up for '+(m.speaker_label||'the speaker'),hi:savedFu.question_text,en:''}
+    fuState=savedFu.status
+    fuAnswerText=savedFu.answer_text||''
+    fuAnswerMemId=savedFu.answer_memory_id||null
+  }
   currentMem={
-    id:m.id,title:m.title,speaker:m.speaker_label||'Unnamed speaker',
+    id:m.id,title:m.title,speaker:m.speaker_label||'Unnamed speaker',kind:m.kind||'plain',
     langLabel:m.language==='hi-IN'?'Hindi':(m.language||''),date:m.approx_date||'Saved',
     isSample:!!m.is_sample,totalLabel:m.asset?.duration_ms?formatSec(m.asset.duration_ms/1000):'0:24',
     audioSrc:m.asset?'/v1/assets/'+encodeURIComponent(m.asset.id)+'/play':null,
-    rows:mapped,followup:null,
+    rows:mapped,followup:fuObj,
   }
   activeRow=0;activeTab='transcript'
   renderDetail();showView('detail');renderSidebar()
@@ -1122,7 +1325,8 @@ $('mic-action-btn').onclick=async()=>{
       liveAnalyser.smoothingTimeConstant=0.35
       src.connect(liveAnalyser)
       const samples=new Uint8Array(liveAnalyser.fftSize)
-      let frameCount=0
+      let frameCount=0,weakFrames=0
+      if($('low-mic-warn'))$('low-mic-warn').hidden=true
       const drawMic=()=>{
         if(!recActive||!liveAnalyser)return
         liveAnalyser.getByteTimeDomainData(samples)
@@ -1135,6 +1339,8 @@ $('mic-action-btn').onclick=async()=>{
         }
         const rms=Math.sqrt(sumSq/samples.length)
         const level=Math.max(peak,rms*2.0)
+        if(level<0.025){weakFrames++}else{weakFrames=Math.max(0,weakFrames-3)}
+        if($('low-mic-warn'))$('low-mic-warn').hidden=(weakFrames<150)
         const barH=Math.max(4,Math.min(48,Math.round(level*210)))
         if(frameCount%2===0){
           liveBars.shift()
@@ -1208,7 +1414,8 @@ $('review-save-btn').onclick=async()=>{
   })
   const mem=await mr.json()
   const mime=(pendingBlob.type||'audio/webm').split(';')[0]
-  await fetch('/v1/memories/'+mem.id+'/audio',{method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1'},body:pendingBlob})
+  const durMs=Number.isFinite($('review-audio').duration)&&$('review-audio').duration>0?Math.round($('review-audio').duration*1000):Math.max(0,recSec*1000)
+  await fetch('/v1/memories/'+mem.id+'/audio',{method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1','X-Duration-Ms':String(durMs)},body:pendingBlob})
   document.body.removeAttribute('data-recording')
   if(recMode==='answer'){
     fuState='answered';fuAnswerText=tr||'Voice clarification saved separately. Original recording preserved.';fuAnswerMemId=mem.id

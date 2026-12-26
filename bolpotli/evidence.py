@@ -60,6 +60,7 @@ STOP_QUERY_WORDS = {
     "the", "a", "an", "is", "are", "was", "were", "do", "does", "did", "when", "what",
     "how", "much", "many", "to", "in", "on", "of", "for", "go", "goes", "say", "said",
     "put", "add", "did", "kya", "kab", "kitna", "kitni", "hai", "tha", "ko", "ke", "ki",
+    "ne", "dalne", "daalne", "dalo", "kaha", "bola", "should", "maa", "ma", "mummy",
     "ने", "को", "में", "से", "कब", "कितना", "कितनी", "क्या", "है", "था", "थी", "थे", "का", "के", "की",
     "डालने", "डालते", "डालना", "डालें", "कहा", "बोला",
 }
