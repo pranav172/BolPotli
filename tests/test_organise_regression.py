@@ -108,7 +108,7 @@ class TestOrganisePersonalMemoryE2E(unittest.TestCase):
             # 3. Cached second run shows cached message
             page.click("#detail-organise-btn")
             page.click("#org-local-btn")
-            page.wait_for_timeout(150)
+            page.wait_for_function("document.getElementById('detail-feedback')?.innerText.includes('Loaded previously organised recipe')", timeout=5000)
             self.assertIn("Loaded previously organised recipe", page.locator("#detail-feedback").inner_text())
 
             # 4. Reload persists Recipe tab & steps
@@ -122,7 +122,7 @@ class TestOrganisePersonalMemoryE2E(unittest.TestCase):
             with patch.object(self.sarvam, "organise_with_105b", side_effect=ProviderError(502, "Timeout", True)):
                 page.click("#detail-organise-btn")
                 page.click("#org-live-btn")
-                page.wait_for_timeout(200)
+                page.wait_for_function("document.getElementById('detail-feedback')?.innerText.includes('AI unavailable')", timeout=5000)
                 self.assertIn("AI unavailable. Showing locally organised steps.", page.locator("#detail-feedback").inner_text())
                 self.assertFalse(page.locator("#tab-recipe").is_hidden())
 

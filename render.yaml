@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: bolpotli
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-cloud.txt
+    startCommand: python server.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: BOLPOTLI_STORAGE_MODE
+        value: guest
+      - key: BOLPOTLI_BIND_HOST
+        value: 0.0.0.0
+      - key: BOLPOTLI_ALLOWED_ORIGIN
+        sync: false
+      - key: BOLPOTLI_DAILY_BUDGET_INR
+        value: "50.0"
+      - key: BOLPOTLI_USER_DAILY_BUDGET_INR
+        value: "10.0"
+      - key: BOLPOTLI_MAX_STORAGE_MB_PER_USER
+        value: "100"
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

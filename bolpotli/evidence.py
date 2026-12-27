@@ -200,6 +200,69 @@ def build_phrases(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return rows
 
 
+def split_action_clauses(phrases: list[dict[str, Any]], words: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Split comma/conjunction-joined cooking instructions into atomic local phrase IDs before 105B/organise.
+
+    Preserves chronological order and never invents timestamps — resolves bounds strictly from real words.
+    """
+    word_list = words or []
+    result: list[dict[str, Any]] = []
+    # Split clauses on commas followed by sequencing connectors (फिर / और / उसके बाद / तब / then / and)
+    splitter = re.compile(r",\s*(?=(?:फिर|और|उसके बाद|तब|आखिर में|then|and)\b)|\s*।\s*")
+    for p in phrases:
+        text = (p.get("text") or "").strip()
+        if not text:
+            continue
+        raw_parts = [part.strip(" ,।") for part in splitter.split(text) if part.strip(" ,।")]
+        if len(raw_parts) <= 1:
+            item = dict(p)
+            item["id"] = f"p{len(result)}"
+            result.append(item)
+            continue
+        # Map each split clause back to word indices inside this phrase's range
+        fw = p.get("first_word")
+        lw = p.get("last_word")
+        if isinstance(fw, int) and isinstance(lw, int) and word_list and lw < len(word_list):
+            cursor = fw
+            for idx, part in enumerate(raw_parts):
+                p_toks = part.split()
+                c_fw = cursor
+                c_lw = min(lw, cursor + max(0, len(p_toks) - 1)) if idx < len(raw_parts) - 1 else lw
+                if c_fw > lw:
+                    c_fw = lw
+                if c_lw < c_fw:
+                    c_lw = c_fw
+                w_slice = word_list[c_fw : c_lw + 1]
+                st = next((w.get("start_ms") for w in w_slice if isinstance(w.get("start_ms"), int)), p.get("start_ms"))
+                en = next((w.get("end_ms") for w in reversed(w_slice) if isinstance(w.get("end_ms"), int)), p.get("end_ms"))
+                display_text = part + ("।" if not part.endswith(("।", ".", "?", "!")) else "")
+                result.append({
+                    "id": f"p{len(result)}",
+                    "first_word": c_fw,
+                    "last_word": c_lw,
+                    "start_ms": st,
+                    "end_ms": en,
+                    "start": round(st / 1000.0, 3) if isinstance(st, int) else None,
+                    "end": round(en / 1000.0, 3) if isinstance(en, int) else None,
+                    "text": display_text,
+                })
+                cursor = min(lw + 1, c_lw + 1)
+        else:
+            for part in raw_parts:
+                display_text = part + ("।" if not part.endswith(("।", ".", "?", "!")) else "")
+                result.append({
+                    "id": f"p{len(result)}",
+                    "first_word": fw,
+                    "last_word": lw,
+                    "start_ms": p.get("start_ms"),
+                    "end_ms": p.get("end_ms"),
+                    "start": p.get("start"),
+                    "end": p.get("end"),
+                    "text": display_text,
+                })
+    return result
+
+
 def legacy_phrases_from_raw(raw_words: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     """Day 1 compatible phrase list (only timed phrases with float seconds)."""
     rows: list[dict[str, Any]] = []
@@ -396,7 +459,7 @@ def deterministic_organise(
         ("curd", ("दही", "curd", "yogurt")),
     ]
 
-    for p in phrases:
+    for p in split_action_clauses(phrases, words) if kind in ("recipe", "skill") else phrases:
         text = (p.get("text") or "").strip()
         if not text:
             continue

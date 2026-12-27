@@ -14,13 +14,31 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from bolpotli.config import ALLOWED_MIME, DEFAULT_PORT, HOST_ADDR, MAX_AUDIO_BYTES, ROOT, get_daily_budget_inr, get_data_dir
+from bolpotli.auth import AuthError, AuthVerifier, AuthenticatedUser
+from bolpotli.config import (
+    ALLOWED_MIME,
+    DEFAULT_PORT,
+    HOST_ADDR,
+    MAX_AUDIO_BYTES,
+    ROOT,
+    get_daily_budget_inr,
+    get_data_dir,
+    get_max_storage_bytes_per_user,
+    get_storage_mode,
+    get_supabase_config,
+    get_user_daily_budget_inr,
+    load_env_file,
+)
 from bolpotli.db import Database
+from bolpotli.pg_db import PostgresDatabase
 from bolpotli.evidence import legacy_phrases_from_raw, time_ok  # noqa: F401
+from bolpotli.languages import list_languages
 from bolpotli.pricing import estimate_stt_inr
 from bolpotli.sarvam import SarvamClient, build_multipart_stt
 from bolpotli.service import BolPotliService, ServiceError
-from bolpotli.storage import LocalBlobStore
+from bolpotli.storage import LocalBlobStore, SupabaseStorageAdapter
+
+_AUTH = AuthVerifier()
 
 # ---- Day 1 backwards-compatible globals & helpers ----
 HOST = f"{HOST_ADDR}:{DEFAULT_PORT}"
@@ -41,10 +59,23 @@ def get_service() -> BolPotliService:
     global _SERVICE
     with _SERVICE_LOCK:
         if _SERVICE is None:
-            data_dir = get_data_dir()
-            db = Database(data_dir / "bolpotli.db")
-            blobs = LocalBlobStore(data_dir / "blobs")
-            _SERVICE = BolPotliService(db, blobs, SarvamClient(KEY))
+            mode = get_storage_mode()
+            if mode == "cloud":
+                cfg = get_supabase_config()
+                db_url = os.environ.get("DATABASE_URL", "").strip()
+                if not (cfg["url"] and cfg["anon_key"] and cfg["service_role_key"] and db_url):
+                    raise RuntimeError(
+                        "Cloud mode fail-closed: DATABASE_URL, SUPABASE_URL, SUPABASE_ANON_KEY, and "
+                        "SUPABASE_SERVICE_ROLE_KEY are required. Refusing to fall back to local SQLite."
+                    )
+                pg_db = PostgresDatabase(db_url)
+                supa_blobs = SupabaseStorageAdapter()
+                _SERVICE = BolPotliService(pg_db, supa_blobs, SarvamClient(KEY))  # type: ignore[arg-type]
+            else:
+                data_dir = get_data_dir()
+                db = Database(data_dir / "bolpotli.db")
+                blobs = LocalBlobStore(data_dir / "blobs")
+                _SERVICE = BolPotliService(db, blobs, SarvamClient(KEY))
         else:
             _SERVICE.sarvam.api_key = KEY
         return _SERVICE
@@ -103,22 +134,35 @@ class App(BaseHTTPRequestHandler):
         else:
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
             ct = content_type or "application/json; charset=utf-8"
-        self.send_response(status)
-        self._base_headers(ct, len(body))
-        for k, v in (extra_headers or {}).items():
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self._base_headers(ct, len(body))
+            allowed_origin = os.environ.get("BOLPOTLI_ALLOWED_ORIGIN", "").strip()
+            if allowed_origin and self.headers.get("Origin") == allowed_origin:
+                self.send_header("Access-Control-Allow-Origin", allowed_origin)
+                self.send_header("Vary", "Origin")
+            for k, v in (extra_headers or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            # Browser cancelled an in-flight request (e.g. navigation or reload)
+            pass
 
     def _check_host(self) -> bool:
-        return self.headers.get("Host") == HOST
+        h = self.headers.get("Host")
+        allowed = os.environ.get("BOLPOTLI_ALLOWED_ORIGIN", "").strip()
+        if allowed:
+            allowed_host = urllib.parse.urlsplit(allowed).netloc
+            if allowed_host and h == allowed_host:
+                return True
+        return h == HOST
 
     def _check_csrf(self) -> bool:
-        return (
-            self._check_host()
-            and self.headers.get("Origin") == "http://" + HOST
-            and self.headers.get("X-BolPotli") == "1"
-        )
+        origin = self.headers.get("Origin")
+        allowed = os.environ.get("BOLPOTLI_ALLOWED_ORIGIN", "").strip()
+        origin_ok = (origin == "http://" + HOST) or (bool(allowed) and origin == allowed)
+        return self._check_host() and origin_ok and self.headers.get("X-BolPotli") == "1"
 
     def _read_json(self) -> dict:
         try:
@@ -179,12 +223,28 @@ class App(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _resolve_user(self) -> AuthenticatedUser:
+        return _AUTH.resolve_request_user(dict(self.headers.items()))
+
+    def _block_guest_paid_ai(self, user: AuthenticatedUser) -> None:
+        if user.is_guest:
+            raise ServiceError(
+                403,
+                "guest_ai_restricted",
+                "Sign in to use paid AI endpoints. Guest mode includes local recording and fictional demos.",
+            )
+
+    def _send_auth_error(self, err: AuthError) -> None:
+        self.send(err.status, {"error": err.message, "code": err.code})
+
     # ---------- GET ----------
     def do_GET(self) -> None:
-        if not self._check_host():
-            return self.send(403, {})
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
+        if path == "/healthz":
+            return self.send(200, {"status": "ok", "version": "0.8.0", "storage_mode": get_storage_mode()})
+        if not self._check_host():
+            return self.send(403, {})
         qs = urllib.parse.parse_qs(parsed.query)
 
         if path == "/":
@@ -193,48 +253,86 @@ class App(BaseHTTPRequestHandler):
             with CACHE_LOCK:
                 calls = SESSION_API_CALLS
                 cached_count = len(TRANSCRIBE_CACHE)
+            cfg = get_supabase_config()
+            mode = get_storage_mode()
             svc = get_service()
             return self.send(200, {
                 "configured": bool(KEY),
-                "version": "0.7.0",
+                "version": "0.8.0",
+                "storage_mode": mode,
+                "supabase_configured": bool(cfg["url"] and cfg["anon_key"]),
+                "supabase_url": cfg["url"] if cfg["url"] else "",
+                "supabase_anon_key": cfg["anon_key"] if cfg["anon_key"] else "",
                 "session_api_calls": calls,
                 "cached_fingerprints": cached_count,
                 "daily_spend_inr": svc.daily_spend_inr(),
                 "daily_budget_inr": get_daily_budget_inr(),
+                "user_daily_budget_inr": get_user_daily_budget_inr(),
+                "max_storage_mb_per_user": get_max_storage_bytes_per_user() // (1024 * 1024),
             })
+        if path == "/v1/languages":
+            return self.send(200, {"languages": list_languages()})
+
+        m_inv_play = _match(r"/v1/invites/([a-zA-Z0-9_-]+)/assets/([a-zA-Z0-9_-]+)/play", path)
+        if m_inv_play:
+            try:
+                data, mime = get_service().resolve_invite_asset(m_inv_play.group(1), m_inv_play.group(2))
+                return self._serve_audio_range(data, mime)
+            except ServiceError as e:
+                return self._send_error(e)
+
+        m_inv = _match(r"/v1/invites/([a-zA-Z0-9_-]+)", path)
+        if m_inv:
+            try:
+                return self.send(200, get_service().resolve_invite(m_inv.group(1)))
+            except ServiceError as e:
+                return self._send_error(e)
 
         svc = get_service()
         try:
+            user = self._resolve_user()
+            owner_id = user.owner_id
+            if path == "/v1/storage/summary":
+                return self.send(200, svc.storage_summary(owner_id=owner_id))
+
+            if path == "/v1/grants":
+                return self.send(200, {"grants": svc.list_grants(owner_id=owner_id)})
+
+            if path == "/v1/export":
+                inc_audio = (qs.get("audio") or ["1"])[0] != "0"
+                return self.send(200, svc.export_archive(owner_id=owner_id, include_audio=inc_audio))
+
             if path == "/v1/memories":
                 kind = (qs.get("kind") or [None])[0]
                 inc_samples = (qs.get("samples") or ["1"])[0] != "0"
-                return self.send(200, {"memories": svc.list_memories(include_samples=inc_samples, kind=kind)})
+                sort_by = (qs.get("sort") or ["updated_desc"])[0]
+                return self.send(200, {"memories": svc.list_memories(owner_id=owner_id, include_samples=inc_samples, kind=kind, sort=sort_by)})
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
             if m:
-                return self.send(200, svc.get_memory(m.group(1)))
+                return self.send(200, svc.get_memory(m.group(1), owner_id=owner_id))
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/export", path)
             if m:
-                return self.send(200, svc.export_memory(m.group(1)))
+                inc_audio = (qs.get("audio") or ["1"])[0] != "0"
+                return self.send(200, svc.export_memory(m.group(1), owner_id=owner_id, include_audio=inc_audio))
 
             m = _match(r"/v1/assets/([a-zA-Z0-9_-]+)/play", path)
             if m:
-                data, mime = svc.read_asset_bytes(m.group(1))
+                data, mime = svc.read_asset_bytes(m.group(1), owner_id=owner_id)
                 return self._serve_audio_range(data, mime)
-
-            m = _match(r"/v1/invites/([a-zA-Z0-9_-]+)", path)
-            if m:
-                return self.send(200, svc.resolve_invite(m.group(1)))
 
             if path == "/v1/usage":
                 rows = svc.db.query_all(
-                    "SELECT operation, product, status, latency_ms, estimated_inr, created_at FROM usage_ledger ORDER BY created_at DESC LIMIT 50"
+                    "SELECT operation, product, status, latency_ms, estimated_inr, created_at FROM usage_ledger WHERE owner_id = ? ORDER BY created_at DESC LIMIT 50",
+                    (owner_id,),
                 )
                 total = sum(float(r["estimated_inr"] or 0.0) for r in rows)
                 return self.send(200, {"events": rows, "estimated_total_inr": round(total, 4)})
 
             self.send(404, {"error": "Not found."})
+        except AuthError as ae:
+            self._send_auth_error(ae)
         except ServiceError as e:
             self._send_error(e)
 
@@ -324,6 +422,8 @@ class App(BaseHTTPRequestHandler):
                     speaker_label=body.get("speaker_label", "Unnamed speaker"),
                     kind=body.get("kind", "plain"),
                     language=body.get("language", ""),
+                    selected_language=body.get("selected_language", ""),
+                    detected_language=body.get("detected_language", ""),
                     notes=body.get("notes", ""),
                     transcript_text=body.get("transcript_text", ""),
                     raw_words=body.get("words"),
@@ -412,22 +512,120 @@ class App(BaseHTTPRequestHandler):
                 fu = svc.defer_followup(m.group(1))
                 return self.send(200, fu)
 
-            if path == "/v1/assistant/speak":
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/translate", path)
+            if m:
+                user = self._resolve_user()
+                self._block_guest_paid_ai(user)
                 body = self._read_json()
-                res = svc.speak_followup(str(body.get("text") or ""), str(body.get("language") or "hi-IN"))
+                res = svc.translate_memory(
+                    m.group(1),
+                    str(body.get("target_language") or ""),
+                    owner_id=user.owner_id,
+                    model=str(body.get("model") or "sarvam-translate:v1"),
+                    consent_granted=bool(body.get("consent")),
+                )
+                if not res.get("cached"):
+                    with CACHE_LOCK:
+                        SESSION_API_CALLS += 1
                 return self.send(200, res)
+
+            if path == "/v1/assistant/speak":
+                user = self._resolve_user()
+                self._block_guest_paid_ai(user)
+                body = self._read_json()
+                res = svc.speak_followup(
+                    str(body.get("text") or ""),
+                    str(body.get("language") or "hi-IN"),
+                    owner_id=user.owner_id,
+                    memory_id=body.get("memory_id"),
+                    speaker=body.get("speaker"),
+                    model=str(body.get("model") or "bulbul:v4-flash"),
+                )
+                if not res.get("cached"):
+                    with CACHE_LOCK:
+                        SESSION_API_CALLS += 1
+                return self.send(200, res)
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/delete", path)
+            if m:
+                user = self._resolve_user()
+                body = self._read_json()
+                return self.send(
+                    200,
+                    svc.delete_memory(
+                        m.group(1),
+                        owner_id=user.owner_id,
+                        delete_linked_followups=bool(body.get("delete_linked_followups")),
+                    ),
+                )
+
+            if path == "/v1/deletion-jobs/retry":
+                user = self._resolve_user()
+                return self.send(200, svc.retry_deletion_jobs(owner_id=user.owner_id))
+
+            if path == "/v1/cache/clear":
+                user = self._resolve_user()
+                return self.send(200, svc.clear_ai_caches(owner_id=user.owner_id))
+
+            if path == "/v1/grants/revoke-all":
+                user = self._resolve_user()
+                return self.send(200, svc.revoke_all_grants(owner_id=user.owner_id))
+
+            if path == "/v1/memories/delete-all":
+                user = self._resolve_user()
+                body = self._read_json()
+                return self.send(
+                    200,
+                    svc.delete_all_recordings(
+                        owner_id=user.owner_id,
+                        confirm_text=str(body.get("confirm") or ""),
+                    ),
+                )
+
+            if path == "/v1/account/delete":
+                user = self._resolve_user()
+                body = self._read_json()
+                # NEVER trust X-Reauth-Confirmed or any client boolean.
+                # Require server-verified recent sign-in timestamp from auth provider.
+                recent_ok = user.has_recent_auth(max_age_seconds=300)
+                auth_del = _AUTH.delete_supabase_user if user.provider == "supabase" else None
+                return self.send(
+                    200,
+                    svc.delete_account(
+                        owner_id=user.owner_id,
+                        confirm_text=str(body.get("confirm") or ""),
+                        reauth_confirmed=recent_ok,
+                        auth_delete_fn=auth_del,
+                    ),
+                )
+
+            if path == "/v1/migrate/local-to-cloud":
+                user = self._resolve_user()
+                body = self._read_json()
+                return self.send(
+                    200,
+                    svc.migrate_local_to_cloud(
+                        owner_id=user.owner_id,
+                        consent_granted=bool(body.get("consent")),
+                        target_storage=SupabaseStorageAdapter(),
+                    ),
+                )
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/grants", path)
             if m:
+                user = self._resolve_user()
                 body = self._read_json()
                 grant = svc.create_grant(
                     m.group(1),
                     recipient_label=str(body.get("recipient_label") or "Family listener"),
                     ttl_hours=int(body.get("ttl_hours") or 72),
+                    owner_id=user.owner_id,
                 )
                 return self.send(201, grant)
 
             self.send(404, {"error": "Not found."})
+        except AuthError as ae:
+            self._send_auth_error(ae)
         except ServiceError as e:
             self._send_error(e)
 
@@ -439,11 +637,13 @@ class App(BaseHTTPRequestHandler):
         global SESSION_API_CALLS
         svc = get_service()
         try:
+            user = self._resolve_user()
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
             if m:
                 body = self._read_json()
                 mem = svc.update_memory_metadata(
                     m.group(1),
+                    owner_id=user.owner_id,
                     expected_revision=body.get("expected_revision"),
                     title=body.get("title"),
                     speaker_label=body.get("speaker_label"),
@@ -462,10 +662,13 @@ class App(BaseHTTPRequestHandler):
                     m.group(1),
                     str(body.get("text") or ""),
                     expected_revision=int(body["expected_revision"]),
+                    owner_id=user.owner_id,
                 )
                 return self.send(200, mem)
 
             self.send(404, {"error": "Not found."})
+        except AuthError as ae:
+            self._send_auth_error(ae)
         except ServiceError as e:
             self._send_error(e)
 
@@ -477,25 +680,43 @@ class App(BaseHTTPRequestHandler):
         global SESSION_API_CALLS
         svc = get_service()
         try:
+            user = self._resolve_user()
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
             if m:
-                return self.send(200, svc.delete_memory(m.group(1)))
+                return self.send(200, svc.delete_memory(m.group(1), owner_id=user.owner_id))
 
             m = _match(r"/v1/grants/([a-zA-Z0-9_-]+)", path)
             if m:
-                return self.send(200, svc.revoke_grant(m.group(1)))
+                return self.send(200, svc.revoke_grant(m.group(1), owner_id=user.owner_id))
 
             self.send(404, {"error": "Not found."})
+        except AuthError as ae:
+            self._send_auth_error(ae)
         except ServiceError as e:
             self._send_error(e)
 
 
 if __name__ == "__main__":
-    KEY = os.environ.get("SARVAM_API_KEY", "").strip() or getpass("Sarvam key (hidden, Enter for offline mode): ").strip()
-    get_service()
-    with ThreadingHTTPServer((HOST_ADDR, DEFAULT_PORT), App) as srv:
-        print(f"Open http://{HOST}   |   " + ("Key configured" if KEY else "Offline") + "   |   Ctrl+C to stop")
+    load_env_file()
+    bind_host = os.environ.get("BOLPOTLI_BIND_HOST", HOST_ADDR).strip() or HOST_ADDR
+    port = int(os.environ.get("PORT", str(DEFAULT_PORT)))
+    if bind_host != HOST_ADDR:
+        HOST = os.environ.get("BOLPOTLI_PUBLIC_HOST", f"{bind_host}:{port}").strip()
+    KEY = os.environ.get("SARVAM_API_KEY", "").strip() or (
+        "" if os.environ.get("BOLPOTLI_NON_INTERACTIVE") == "1" else getpass("Sarvam key (hidden, Enter for offline mode): ").strip()
+    )
+    svc = get_service()
+    stop_worker = svc.start_deletion_worker(interval_seconds=30.0)
+    with ThreadingHTTPServer((bind_host, port), App) as srv:
+        srv.daemon_threads = True
+        print(f"Open http://{HOST}   |   mode={get_storage_mode()}   |   " + ("Key configured" if KEY else "Offline") + "   |   Ctrl+C to stop")
         try:
             srv.serve_forever()
         except KeyboardInterrupt:
             print("\nBolPotli stopped cleanly.")
+        finally:
+            stop_worker.set()
+            try:
+                svc.db.close()
+            except Exception:
+                pass

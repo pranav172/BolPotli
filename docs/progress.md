@@ -94,3 +94,39 @@
   - Duplicate quote suppression in UI and `"Aside:"` renamed to **`"Personal memory:"`**.
   - Optional `BOLPOTLI_LLM_MODEL=sarvam-105b-conversations` support.
   - Cache key bumped to `ORGANISE_v3` / `atomic_bilingual_v1`.
+
+## 2026-12-27 — Day 3 (`v0.8.0`, local uncommitted) · Segmentation, Languages, Translate & Bulbul
+
+- **Phase 1 — Extraction quality & mobile polish:**
+  - Added `split_action_clauses()` in `bolpotli/evidence.py` to split comma/connector-joined Hindi cooking instructions (`फिर`, `और`, `उसके बाद`, `तब`, `आखिर में`, `then`, `and`, `।`) into atomic phrase IDs mapped to real word timestamp bounds.
+  - Added expandable `<details><summary>View original</summary>...</details>` on recipe steps when generated instruction matches the original quote after normalization.
+  - Expanded `_ING_EN_MAP` (28 ingredients) in `bolpotli/coordinator.py`; English follow-ups now read `"How much oil should I add?"` and unknown non-ASCII ingredients fall back neutrally to `"How much should I add?"`.
+  - Bumped default organisation cache key to `ORGANISE_v4` / `atomic_bilingual_v2`.
+- **Phase 2 — Centralized language capability registry (`bolpotli/languages.py`):**
+  - 11 Sarvam languages (`hi-IN`, `bn-IN`, `ta-IN`, `te-IN`, `mr-IN`, `gu-IN`, `kn-IN`, `ml-IN`, `pa-IN`, `od-IN`, `en-IN`) with separate capability flags (`stt`, `translate_mayura`, `translate_sarvam`, `tts_bulbul`, `ui_localized`, `search_alias`) and honest `live_verified_*` flags (`hi-IN` STT & 105B `True`; all Translate & Bulbul `False`).
+  - Added `GET /v1/languages`, recording language selector (`#rec-lang`, default `Auto-detect`), and safe SQLite `ALTER TABLE` migrations on `memories` and `transcripts`.
+- **Phase 3 — Sarvam Translate / Mayura (`POST /v1/memories/{id}/translate`):**
+  - Added `Translation` tab (`Transcript | Recipe | Translation`) on non-sample memories with explicit consent checkbox, source/target language dropdowns, single batched newline call, segment alignment validation, `translations` SQLite cache, stale invalidation on transcript edit, purge on delete, and copy button.
+  - `sarvam-translate:v1` default (2,000-char cap); `mayura:v1` optional (1,000-char cap). Never runs automatically on tab switch, open, or language selection.
+- **Phase 4 — Bulbul spoken follow-ups (`POST /v1/assistant/speak`):**
+  - Added **`Listen to question`** button beside follow-up prompts, explicit click only, pauses `#detail-audio` before playing `#assistant-audio`, clearly labelled as AI assistant audio (never impersonating the speaker), persistent `tts_cache` table, replay without repeat API call, and purge on memory deletion.
+- **Automated checks:** **73/73 tests passed** (`test_day1.py` + all `tests/test_*.py` including `test_day3.py` and Playwright E2E) and **30/30 evals passed** (`tests/test_day3.py` added to `.github/workflows/check.yml`).
+- **Not yet live-verified:** Sarvam Translate (`sarvam-translate:v1` / `mayura:v1`) and Bulbul (`bulbul:v4-flash`) have been verified with mocked responses only. `axe-core` is not installed in this environment.
+- **Not pushed:** Held locally per Day 3 instructions.
+
+## 2026-12-27 — Day 3 Storage, Auth, Privacy & Deletion (local uncommitted)
+
+- **Storage modes & auth (`bolpotli/auth.py`, `bolpotli/storage.py`, `bolpotli/config.py`):**
+  - Added three explicit modes: `local` (existing SQLite + `data/blobs/`), `guest` (browser `IndexedDB` `BolPotliGuestDB` + demos, paid AI endpoints blocked with `403 guest_ai_restricted`), and `cloud` (Supabase Auth bearer token verification + private `SupabaseStorageAdapter` with short-lived signed URLs).
+  - Never trusts browser-supplied `owner_id`. Uses randomized owner-scoped keys (`<owner_id>/<random_id>.<ext>`).
+- **Supabase migrations & docs (prepared, not provisioned):**
+  - `supabase/migrations/001_bolpotli_schema.sql` — full PostgreSQL schema + RLS policies on every user-owned table.
+  - `supabase/migrations/002_storage_policies.sql` — private buckets (`bolpotli-originals`, `bolpotli-followups`, `bolpotli-imports`, `public = false`) + owner-scoped storage policies.
+  - `.env.example` and `docs/PRIVACY_AND_STORAGE.md` documenting honest encryption, retention, backup, and guest-mode limitations.
+- **Deletion, quotas & Storage & Privacy UI (`bolpotli/service.py`, `server.py`, `index.html`):**
+  - Accessible `#delete-dialog` showing title, speaker, duration, affected data, optional `Download original first`, and opt-in linked follow-up deletion.
+  - Reference-safe deletion for deduplicated object keys + durable `deletion_jobs` table (`status: pending_cleanup`) with idempotent `POST /v1/deletion-jobs/retry`.
+  - Dynamic **Settings → Storage & Privacy** panel with usage bar, recordings sorted largest-first, export archive with playable audio, clear AI cache, manage/revoke shared links, `DELETE ALL`, and reauth-gated `DELETE MY ACCOUNT`.
+  - Enforced `BOLPOTLI_MAX_STORAGE_MB_PER_USER`, per-user `BOLPOTLI_USER_DAILY_BUDGET_INR`, and independent global `BOLPOTLI_DAILY_BUDGET_INR`.
+  - Explicit consent gate on `POST /v1/migrate/local-to-cloud` (never migrates silently).
+- **Tests:** Added `tests/test_storage_auth_privacy.py` (9/9 passed) and wired into `.github/workflows/check.yml`.

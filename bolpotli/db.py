@@ -168,6 +168,66 @@ CREATE TABLE IF NOT EXISTS stt_cache (
 );
 
 CREATE INDEX IF NOT EXISTS idx_stt_cache_memory ON stt_cache(memory_id);
+
+CREATE TABLE IF NOT EXISTS translations (
+    id TEXT PRIMARY KEY,
+    memory_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL DEFAULT 'local',
+    transcript_revision INTEGER NOT NULL,
+    source_language TEXT NOT NULL DEFAULT 'auto',
+    target_language TEXT NOT NULL,
+    model TEXT NOT NULL,
+    source_text_hash TEXT NOT NULL,
+    translation_version INTEGER NOT NULL DEFAULT 1,
+    translated_text TEXT NOT NULL,
+    segments_json TEXT NOT NULL DEFAULT '[]',
+    stale INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(memory_id) REFERENCES memories(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_translations_memory ON translations(memory_id, target_language, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS tts_cache (
+    cache_key TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL DEFAULT 'local',
+    memory_id TEXT,
+    language_code TEXT NOT NULL,
+    model TEXT NOT NULL,
+    speaker TEXT NOT NULL,
+    text_hash TEXT NOT NULL,
+    audio_base64 TEXT NOT NULL,
+    mime_type TEXT NOT NULL DEFAULT 'audio/wav',
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tts_cache_memory ON tts_cache(memory_id);
+
+CREATE TABLE IF NOT EXISTS deletion_jobs (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL DEFAULT 'local',
+    memory_id TEXT,
+    object_key TEXT NOT NULL,
+    bucket TEXT NOT NULL DEFAULT 'bolpotli-originals',
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_retry_at INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 8,
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_deletion_jobs_status ON deletion_jobs(status, owner_id);
+
+CREATE TABLE IF NOT EXISTS search_index (
+    memory_id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL DEFAULT 'local',
+    normalized_text TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_search_index_owner ON search_index(owner_id);
 """
 
 
@@ -186,10 +246,29 @@ class Database:
         self._conn.row_factory = sqlite3.Row
         with self._lock:
             self._conn.executescript(SCHEMA)
-            # Safe additive migration for pre-audit DBs missing ai_cache.memory_id
+            # Safe additive migrations for existing DBs
             cols = {r[1] for r in self._conn.execute("PRAGMA table_info(ai_cache)").fetchall()}
             if "memory_id" not in cols:
                 self._conn.execute("ALTER TABLE ai_cache ADD COLUMN memory_id TEXT")
+            mem_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(memories)").fetchall()}
+            for col_name in ("original_language", "selected_language", "detected_language", "translation_target_language"):
+                if col_name not in mem_cols:
+                    self._conn.execute(f"ALTER TABLE memories ADD COLUMN {col_name} TEXT DEFAULT ''")
+            tr_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(transcripts)").fetchall()}
+            for col_name in ("original_language", "selected_language", "detected_language"):
+                if col_name not in tr_cols:
+                    self._conn.execute(f"ALTER TABLE transcripts ADD COLUMN {col_name} TEXT DEFAULT ''")
+            ul_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(usage_ledger)").fetchall()}
+            if "owner_id" not in ul_cols:
+                self._conn.execute("ALTER TABLE usage_ledger ADD COLUMN owner_id TEXT DEFAULT 'local'")
+            asset_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(assets)").fetchall()}
+            if "bucket" not in asset_cols:
+                self._conn.execute("ALTER TABLE assets ADD COLUMN bucket TEXT DEFAULT 'bolpotli-originals'")
+            dj_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(deletion_jobs)").fetchall()}
+            if "next_retry_at" not in dj_cols:
+                self._conn.execute("ALTER TABLE deletion_jobs ADD COLUMN next_retry_at INTEGER NOT NULL DEFAULT 0")
+            if "max_attempts" not in dj_cols:
+                self._conn.execute("ALTER TABLE deletion_jobs ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 8")
             self._conn.commit()
 
     def close(self) -> None:

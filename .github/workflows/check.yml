@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
 
       - name: Run full unit and HTTP integration suite
-        run: python -m unittest test_day1.py tests/test_domain.py tests/test_http.py tests/test_day2.py tests/test_audit_regressions.py tests/test_hardening.py tests/test_phase3_105b.py tests/test_sarvam_reasoning_diagnostics.py tests/test_organise_v3_quality.py -v
+        run: python -m unittest test_day1.py tests/test_domain.py tests/test_http.py tests/test_day2.py tests/test_audit_regressions.py tests/test_hardening.py tests/test_phase3_105b.py tests/test_sarvam_reasoning_diagnostics.py tests/test_organise_v3_quality.py tests/test_day3.py tests/test_storage_auth_privacy.py tests/test_guest_and_audit.py tests/test_postgres_integration.py tests/test_migration_003.py -v
 
       - name: Run 30-case evaluation harness
         run: python evals/run_eval.py

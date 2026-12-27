@@ -195,20 +195,39 @@ def validate_evidence(
 _ING_EN_MAP = {
     "तेल": "oil",
     "सरसों का तेल": "mustard oil",
+    "घी": "ghee",
+    "मक्खन": "butter",
     "नमक": "salt",
     "चीनी": "sugar",
+    "शक्कर": "sugar",
+    "गुड़": "jaggery",
     "जीरा": "cumin",
+    "राई": "mustard seeds",
+    "हींग": "asafoetida",
     "हल्दी": "turmeric",
     "हरी मिर्च": "green chillies",
+    "लाल मिर्च": "red chilli",
     "मिर्च": "chilli",
     "आलू": "potatoes",
     "प्याज़": "onion",
     "प्याज": "onion",
+    "टमाटर": "tomato",
+    "लहसुन": "garlic",
+    "अदरक": "ginger",
+    "धनिया": "coriander",
     "दही": "curd",
+    "दूध": "milk",
     "पानी": "water",
     "मसाले": "spices",
     "मसाला": "spices",
+    "चावल": "rice",
+    "आटा": "flour",
+    "दाल": "lentils",
 }
+
+
+def _is_pure_ascii(text: str) -> bool:
+    return all(ord(ch) < 128 for ch in text)
 
 
 def identify_missing_information(
@@ -227,22 +246,31 @@ def identify_missing_information(
     for ing in ingredients:
         amt = str(ing.get("amount_spoken") or "").strip().lower()
         name = str(ing.get("name") or "").strip()
-        en_name = _ING_EN_MAP.get(name, name)
+        en_name = _ING_EN_MAP.get(name) or (name if _is_pure_ascii(name) else None)
         if amt and any(v.lower() in amt for v in VAGUE_EXPRESSIONS):
-            if "mustard oil" in en_name.lower():
+            if en_name and "mustard oil" in en_name.lower():
                 gaps.append({
                     "field": "mustard oil",
                     "reason": "vague_measure",
                     "prompt_hi": "सरसों का तेल कितना डालना है?",
-                    "prompt_en": "How much mustard oil should I use?",
+                    "prompt_en": "How much mustard oil should I add?",
                     "step_id": ing.get("source_step"),
                 })
-            else:
+            elif en_name:
                 gaps.append({
                     "field": en_name,
                     "reason": "vague_measure",
                     "prompt_hi": f"{name} कितना डालना है?",
-                    "prompt_en": f"How much {en_name} should I use?",
+                    "prompt_en": f"How much {en_name} should I add?",
+                    "step_id": ing.get("source_step"),
+                })
+            else:
+                # Unknown non-ASCII ingredient: natural language-neutral English fallback (never fabricate translation)
+                gaps.append({
+                    "field": name,
+                    "reason": "vague_measure",
+                    "prompt_hi": f"{name} कितना डालना है?",
+                    "prompt_en": "How much should I add?",
                     "step_id": ing.get("source_step"),
                 })
 
@@ -345,9 +373,9 @@ def make_cache_key(
     kind: str,
     revision: int,
     *,
-    prompt_version: str = "ORGANISE_v3",
+    prompt_version: str = "ORGANISE_v4",
     reasoning_effort: str = "none",
-    schema_version: str = "atomic_bilingual_v1",
+    schema_version: str = "atomic_bilingual_v2",
 ) -> str:
     raw = json.dumps(
         {

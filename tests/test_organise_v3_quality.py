@@ -78,7 +78,7 @@ class TestOrganiseV3Quality(unittest.TestCase):
     def test_english_followup_translates_hindi_ingredient_name(self):
         draft = {"ingredients": [{"name": "तेल", "amount_spoken": "थोड़ा", "source_step": "s1"}]}
         gaps = identify_missing_information(draft, self.phrases, "recipe")
-        self.assertEqual(gaps[0]["prompt_en"], "How much oil should I use?")
+        self.assertEqual(gaps[0]["prompt_en"], "How much oil should I add?")
         self.assertNotIn("तेल", gaps[0]["prompt_en"])
 
     def test_v3_cache_key_differs_from_v2(self):

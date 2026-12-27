@@ -460,9 +460,27 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
       <!-- Ready / Active state -->
       <div id="rec-capture" class="rec-stage">
         <p class="meta-line" id="rec-privacy" style="font-size:16px">Ask before recording someone.</p>
-        <div class="rec-badge" id="rec-indicator" hidden><span class="rec-dot" aria-hidden="true"></span><span id="rec-indicator-text">Recording</span></div>
+        <p class="rec-badge" id="rec-indicator" hidden><span class="rec-dot" aria-hidden="true"></span><span id="rec-indicator-text">Recording</span></p>
         <p class="rec-timer-big" id="rec-timer">00:00</p>
         <p class="meta-line" id="rec-remaining">Up to 25 seconds</p>
+
+        <div class="field-group" style="width:100%;max-width:260px;text-align:left">
+          <label for="rec-lang" class="field-label">Recording language</label>
+          <select id="rec-lang" class="text-input">
+            <option value="">Auto-detect</option>
+            <option value="hi-IN">Hindi (हिन्दी)</option>
+            <option value="bn-IN">Bengali (বাংলা)</option>
+            <option value="ta-IN">Tamil (தமிழ்)</option>
+            <option value="te-IN">Telugu (తెలుగు)</option>
+            <option value="mr-IN">Marathi (मराठी)</option>
+            <option value="gu-IN">Gujarati (ગુજરાતી)</option>
+            <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+            <option value="ml-IN">Malayalam (മലയാളം)</option>
+            <option value="pa-IN">Punjabi (ਪੰਜਾਬੀ)</option>
+            <option value="od-IN">Odia (ଓଡ଼ିଆ)</option>
+            <option value="en-IN">English</option>
+          </select>
+        </div>
 
         <svg id="live-wave-svg" class="wave-svg" style="max-width:440px" viewBox="0 0 270 52" preserveAspectRatio="none" aria-hidden="true"></svg>
         <span class="signal-pill" id="signal-pill" hidden>Waiting for voice…</span>
@@ -610,16 +628,76 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
       <div class="tabs" role="tablist" aria-label="Memory views">
         <button type="button" role="tab" class="tab-btn" id="tab-transcript" aria-selected="true">Transcript</button>
         <button type="button" role="tab" class="tab-btn" id="tab-recipe" aria-selected="false" hidden>Recipe</button>
+        <button type="button" role="tab" class="tab-btn" id="tab-translation" aria-selected="false" hidden>Translation</button>
       </div>
 
       <div id="detail-ingredients" hidden style="display:flex;flex-direction:column;gap:6px"></div>
       <div id="detail-steps" class="step-list"></div>
       <div id="detail-asides" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div id="detail-translation" hidden style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div class="field-group">
+            <span class="field-label">Source language</span>
+            <p class="meta-line" id="tr-src-lang" style="font-size:15px;margin-top:8px">Auto</p>
+          </div>
+          <div class="field-group">
+            <label for="tr-target-lang" class="field-label">Target language</label>
+            <select id="tr-target-lang" class="text-input">
+              <option value="en-IN">English</option>
+              <option value="hi-IN">Hindi (हिन्दी)</option>
+              <option value="bn-IN">Bengali (বাংলা)</option>
+              <option value="ta-IN">Tamil (தமிழ்)</option>
+              <option value="te-IN">Telugu (తెలుగు)</option>
+              <option value="mr-IN">Marathi (मराठी)</option>
+              <option value="gu-IN">Gujarati (ગુજરાતી)</option>
+              <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+              <option value="ml-IN">Malayalam (മലയാളം)</option>
+              <option value="pa-IN">Punjabi (ਪੰਜਾਬੀ)</option>
+              <option value="od-IN">Odia (ଓଡ଼ିଆ)</option>
+            </select>
+          </div>
+        </div>
+        <label class="check-line">
+          <input type="checkbox" id="tr-consent">
+          <span>Send transcript to Sarvam Translate (1 batched call, est. ₹0.05+)</span>
+        </label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button type="button" class="btn-primary" id="tr-run-btn" disabled>Translate</button>
+          <button type="button" class="btn-outline" id="tr-copy-btn" hidden>Copy translation</button>
+        </div>
+        <p class="meta-line" id="tr-status"></p>
+        <div id="tr-output" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
       <div id="detail-followup" class="followup" hidden></div>
+      <audio id="assistant-audio" class="sr-only"></audio>
 
       <div id="detail-actions" style="display:flex;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--divider)" hidden>
         <button type="button" class="btn-outline" id="detail-organise-btn">Organise steps</button>
+        <button type="button" class="btn-outline" id="detail-download-btn" hidden>Download original</button>
+        <button type="button" class="btn-outline" id="detail-edit-btn" hidden>Edit details</button>
         <button type="button" class="btn-outline btn-danger" id="detail-delete-btn">Delete</button>
+      </div>
+      <div id="guest-edit-panel" class="usage-card" hidden>
+        <h2 style="margin:0 0 8px;font-size:17px">Edit guest recording</h2>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <label for="gedit-title" class="meta-line">Title</label>
+          <input id="gedit-title" type="text" style="min-height:42px;padding:0 12px;border:1px solid var(--field-edge);border-radius:10px;background:var(--surface);color:var(--ink)">
+          <label for="gedit-speaker" class="meta-line">Speaker</label>
+          <input id="gedit-speaker" type="text" style="min-height:42px;padding:0 12px;border:1px solid var(--field-edge);border-radius:10px;background:var(--surface);color:var(--ink)">
+          <label for="gedit-kind" class="meta-line">Type</label>
+          <select id="gedit-kind" style="min-height:42px;padding:0 12px;border:1px solid var(--field-edge);border-radius:10px;background:var(--surface);color:var(--ink)">
+            <option value="recipe">Recipe</option>
+            <option value="story">Story</option>
+            <option value="skill">Skill / how-to</option>
+            <option value="plain">Voice note</option>
+          </select>
+          <label for="gedit-notes" class="meta-line">Notes (manual, never AI-generated)</label>
+          <textarea id="gedit-notes" rows="3" style="padding:10px 12px;border:1px solid var(--field-edge);border-radius:10px;background:var(--surface);color:var(--ink);font-family:inherit"></textarea>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-primary" id="gedit-save-btn">Save changes</button>
+            <button type="button" class="btn-outline" id="gedit-cancel-btn">Cancel</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -635,9 +713,52 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
         <p class="meta-line" id="usage-summary">Loading…</p>
         <p class="meta-line">Values are conservative local estimates for budget protection, not official Sarvam billing. Check the Sarvam dashboard for actual debits.</p>
       </div>
+      <div class="usage-card" id="account-auth-card">
+        <h2 style="margin:0;font-size:18px">Account &amp; Storage Mode</h2>
+        <p class="meta-line" id="auth-status-line">Local mode (no account required)</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="btn-outline" id="auth-guest-btn">Continue as guest (IndexedDB)</button>
+          <button type="button" class="btn-outline" id="auth-google-btn" hidden>Sign in with Google</button>
+          <button type="button" class="btn-outline" id="auth-signout-btn" hidden>Sign out</button>
+          <button type="button" class="btn-outline" id="auth-migrate-btn" hidden>Move guest clips to cloud…</button>
+        </div>
+        <form id="auth-email-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" hidden>
+          <label for="auth-email-input" class="sr-only">Email address</label>
+          <input id="auth-email-input" type="email" placeholder="you@example.com" required style="flex:1;min-width:180px;min-height:44px;padding:0 12px;border:1px solid var(--field-edge);border-radius:10px;background:var(--surface);color:var(--ink)">
+          <button type="submit" class="btn-primary">Sign in with email</button>
+        </form>
+        <p class="meta-line" id="auth-note-line" style="margin-top:6px">Guest recordings stay strictly inside this browser (IndexedDB). They are never uploaded automatically.</p>
+      </div>
       <div class="usage-card">
         <h2 style="margin:0;font-size:18px">Server status</h2>
         <p class="meta-line" id="server-status-line">Checking…</p>
+      </div>
+      <div class="usage-card" id="storage-privacy-card">
+        <h2 style="margin:0;font-size:18px">Storage &amp; Privacy</h2>
+        <p class="meta-line" id="storage-mode-line">Mode: local</p>
+        <p class="meta-line" id="storage-usage-line">Calculating storage usage…</p>
+        <div style="height:8px;border-radius:999px;background:var(--rule);overflow:hidden;margin:6px 0" role="progressbar" aria-label="Storage used" id="storage-bar-wrap" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="storage-bar-fill" style="height:100%;width:0%;background:var(--accent)"></div>
+        </div>
+        <p class="meta-line">Personal recordings stay private by default. Saving locally never sends audio to Sarvam or Supabase. BolPotli does not claim end-to-end encryption. Clearing browser data removes guest IndexedDB recordings.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="btn-outline" id="sp-export-btn">Export archive</button>
+          <button type="button" class="btn-outline" id="sp-clear-cache-btn">Clear AI cache</button>
+          <button type="button" class="btn-outline" id="sp-revoke-all-btn">Revoke all shared links</button>
+        </div>
+        <details style="margin-top:10px">
+          <summary style="cursor:pointer;font-size:15px;font-weight:600;min-height:36px;display:flex;align-items:center">Manage recordings (largest first)</summary>
+          <div id="sp-recordings-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div>
+        </details>
+        <details style="margin-top:6px">
+          <summary style="cursor:pointer;font-size:15px;font-weight:600;min-height:36px;display:flex;align-items:center">Active shared links</summary>
+          <div id="sp-grants-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div>
+        </details>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--divider)">
+          <button type="button" class="btn-outline btn-danger" id="sp-delete-all-btn">Delete all recordings</button>
+          <button type="button" class="btn-outline btn-danger" id="sp-delete-account-btn">Delete account</button>
+        </div>
+        <p class="meta-line" id="sp-status-line" style="margin-top:6px"></p>
       </div>
       <details class="usage-card">
         <summary style="cursor:pointer;font-size:16px;font-weight:600;min-height:36px;display:flex;align-items:center">Developer diagnostics</summary>
@@ -672,6 +793,22 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
     <button type="button" class="btn-primary" id="org-live-btn">Organise with Sarvam 105B</button>
     <button type="button" class="btn-outline" id="org-local-btn">Organise locally</button>
     <button type="button" class="btn-outline" id="org-cancel-btn">Cancel</button>
+  </div>
+</dialog>
+
+<!-- Accessible Delete Confirmation Dialog -->
+<dialog id="delete-dialog" class="org-dialog" aria-labelledby="del-dialog-title">
+  <h2 id="del-dialog-title" style="margin:0 0 8px;font-family:var(--font-serif);font-weight:400;font-size:1.5rem">Delete recording?</h2>
+  <p class="meta-line" id="del-dialog-meta" style="font-size:15px;margin-bottom:10px"></p>
+  <p class="meta-line" style="font-size:14px;margin-bottom:12px">Permanently removes: original audio, transcript revisions, generated recipes, translations, search index, cached assistant speech, AI/STT caches, and immediately revokes shared links.</p>
+  <label class="check-line" style="margin-bottom:14px">
+    <input type="checkbox" id="del-linked-fu">
+    <span>Also delete linked follow-up recordings</span>
+  </label>
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <button type="button" class="btn-outline" id="del-download-btn">Download original first</button>
+    <button type="button" class="btn-primary" id="del-confirm-btn" style="background:var(--accent)">Delete permanently</button>
+    <button type="button" class="btn-outline" id="del-cancel-btn">Cancel</button>
   </div>
 </dialog>
 
@@ -789,15 +926,17 @@ $('dnav-record').onclick=()=>openRecorder()
 $('bnav-record').onclick=()=>openRecorder()
 $('empty-record-btn').onclick=()=>openRecorder()
 $('empty-examples-btn').onclick=()=>{$('examples-section').open=true;$('examples-section').scrollIntoView({behavior:'smooth'})}
-$('detail-back-btn').onclick=()=>{showView('library');loadLibrary()}
+$('detail-back-btn').onclick=()=>{revokeDetailObjectUrl();showView('library');loadLibrary()}
 $('settings-back-btn').onclick=()=>showView('library')
-$('settings-btn').onclick=()=>{refreshMode();showView('settings')}
+$('settings-btn').onclick=()=>{refreshMode();loadStoragePrivacy();showView('settings')}
 
 // Server mode & budget warning (only shown when >= 80% of daily cap)
 async function refreshMode(){
   try{
     const r=await fetch('/mode');const j=await r.json()
     apiConfigured=!!j.configured
+    supabaseCfg={url:j.supabase_url||'',anonKey:j.supabase_anon_key||'',configured:!!j.supabase_configured}
+    if(typeof updateAuthUI==='function')updateAuthUI()
     const spend=Number(j.daily_spend_inr||0),budget=Number(j.daily_budget_inr||50)
     $('usage-summary').textContent=`${j.session_api_calls||0} API calls this session · ${j.cached_fingerprints||0} cached · est. ₹${spend.toFixed(2)} of ₹${budget.toFixed(0)} daily cap`
     $('server-status-line').textContent=apiConfigured?'Sarvam API key configured (server-side only).':'Offline mode (recording, playback and local search work without API calls).'
@@ -811,8 +950,22 @@ async function refreshMode(){
   }
 }
 
-// Library
+// Library (switches cleanly between browser-local Guest IndexedDB and Python/cloud backend)
 async function loadLibrary(){
+  if(clientMode==='guest'){
+    try{
+      const rows=await GuestDB.list()
+      personalMems=rows.map(g=>({
+        id:g.id,title:g.title||'Untitled memory',speaker_label:g.speaker_label||'Unnamed speaker',
+        kind:g.kind||'plain',language:g.language||'hi-IN',is_sample:false,is_guest:true,
+        has_audio:Boolean(g.audio_blob),byte_size:g.byte_size||0,duration_ms:g.duration_ms||0,
+        transcript_preview:(g.transcript_text||'').slice(0,140),approx_date:'This browser',
+        updated_at:g.updated_at||0,
+      }))
+    }catch{personalMems=[]}
+    renderLibrary()
+    return
+  }
   try{
     const r=await fetch('/v1/memories?samples=0')
     const j=await r.json()
@@ -940,7 +1093,43 @@ function openSample(ex){
   setDetailFeedback('')
   renderDetail();showView('detail')
 }
+let detailObjectUrl=null
+function revokeDetailObjectUrl(){
+  if(detailObjectUrl){
+    try{URL.revokeObjectURL(detailObjectUrl)}catch{}
+    detailObjectUrl=null
+  }
+}
+async function openGuest(id,autoPlay=false){
+  const g=await GuestDB.get(id)
+  if(!g){announce('Guest recording not found.');return}
+  revokeDetailObjectUrl()
+  if(g.audio_blob)detailObjectUrl=URL.createObjectURL(g.audio_blob)
+  const trText=(g.transcript_text||'').trim()
+  const notesText=(g.notes||'').trim()
+  currentMem={
+    id:g.id,title:g.title||'Untitled memory',speaker_label:g.speaker_label||'Unnamed speaker',
+    kind:g.kind||'plain',language:g.language||'hi-IN',approx_date:'This browser (IndexedDB)',
+    is_sample:false,is_guest:true,audioSrc:detailObjectUrl,mime_type:g.mime_type||'audio/webm',
+    byte_size:g.byte_size||0,duration_ms:g.duration_ms||0,
+    transcriptRows:[{time:'—',sec:null,hi:trText||notesText||'Original audio saved in this browser. No transcript yet.',en:'',barStart:0,barEnd:67}],
+    recipeSteps:[],ingredients:[],asides:[],rows:[],notes:notesText,
+    derivativeMeta:null,translations:[],followup:null,
+  }
+  currentMem.rows=currentMem.transcriptRows
+  activeTab='transcript';activeRow=0;detailPeaks=null
+  if($('guest-edit-panel'))$('guest-edit-panel').hidden=true
+  setDetailFeedback('Stored locally in this browser (IndexedDB). Cloud AI features are unavailable in guest mode.','ok')
+  renderDetail();showView('detail')
+  if(autoPlay&&currentMem.audioSrc){
+    const n=attachGain($('detail-audio'));if(n&&n.ctx.state==='suspended')n.ctx.resume().catch(()=>{})
+    $('detail-audio').play().catch(()=>{})
+  }
+}
 async function openPersonal(id,autoPlay=false,preferredTab=null){
+  if(clientMode==='guest'||String(id).startsWith('guest_'))return openGuest(id,autoPlay)
+  revokeDetailObjectUrl()
+  if($('guest-edit-panel'))$('guest-edit-panel').hidden=true
   const r=await fetch('/v1/memories/'+encodeURIComponent(id))
   if(!r.ok){announce('Could not open memory.');setDetailFeedback('Could not load this recording.','error');return}
   const m=await r.json()
@@ -1002,6 +1191,8 @@ async function openPersonal(id,autoPlay=false,preferredTab=null){
     asides,
     rows:trRows,
     derivativeMeta:m.derivative||null,
+    translations:m.translations||[],
+    selected_language:m.selected_language||'',
     followup:fuObj,
   }
   activeRow=0
@@ -1038,14 +1229,28 @@ function renderDetail(){
   $('detail-actions').hidden=!!m.is_sample
 
   const hasSteps=(m.recipeSteps&&m.recipeSteps.length>0)
+  const hasTranscript=Boolean((m.transcriptRows||[]).length&&!m.is_sample&&!m.is_guest)
+  if($('detail-organise-btn'))$('detail-organise-btn').hidden=!!m.is_guest
+  if($('detail-download-btn'))$('detail-download-btn').hidden=!m.audioSrc
+  if($('detail-edit-btn'))$('detail-edit-btn').hidden=!m.is_guest
   $('tab-recipe').textContent=m.kind==='skill'?'Steps':'Recipe'
   $('tab-recipe').hidden=!hasSteps
+  $('tab-translation').hidden=!hasTranscript
   if(!hasSteps&&activeTab==='recipe')activeTab='transcript'
+  if(!hasTranscript&&activeTab==='translation')activeTab='transcript'
   m.rows=(activeTab==='recipe'&&hasSteps)?m.recipeSteps:(m.transcriptRows||m.rows||[])
   if(activeRow>=m.rows.length)activeRow=0
 
   $('tab-transcript').setAttribute('aria-selected',activeTab==='transcript'?'true':'false')
   $('tab-recipe').setAttribute('aria-selected',activeTab==='recipe'?'true':'false')
+  $('tab-translation').setAttribute('aria-selected',activeTab==='translation'?'true':'false')
+  $('detail-steps').hidden=(activeTab==='translation')
+  $('detail-translation').hidden=(activeTab!=='translation')
+  if(activeTab==='translation'){
+    $('tr-src-lang').textContent=lang||'Auto-detect'
+    $('tr-run-btn').disabled=!apiConfigured||!$('tr-consent').checked
+    renderTranslationOutput()
+  }
 
   const a=$('detail-audio')
   if(m.audioSrc){
@@ -1076,7 +1281,8 @@ function renderDetail(){
   }else{ingBox.hidden=true}
 
   const list=$('detail-steps');list.replaceChildren()
-  m.rows.forEach((r,i)=>{
+  if(activeTab!=='translation')m.rows.forEach((r,i)=>{
+    const wrap=document.createElement('div');wrap.style.cssText='display:flex;flex-direction:column;gap:2px'
     const btn=document.createElement('button');btn.type='button';btn.className='step-row'
     btn.setAttribute('aria-current',i===activeRow?'true':'false')
     btn.onclick=()=>{
@@ -1089,8 +1295,15 @@ function renderDetail(){
       tx.dir='auto';tx.textContent=r.en
       if(i===activeRow&&r.hi&&normDup(r.hi)!==normDup(r.en)){const sub=document.createElement('span');sub.className='step-sub';sub.lang='hi';sub.textContent=r.hi;tx.append(sub)}
       if(r.status==='needs_review'){const sub=document.createElement('span');sub.className='step-sub';sub.textContent='Needs review — original quote preserved.';tx.append(sub)}
-    }else{tx.lang='hi';tx.dir='auto';tx.textContent=r.hi||r.en}
-    btn.append(ts,tx);list.append(btn)
+    }else{tx.lang=m.language||'hi';tx.dir='auto';tx.textContent=r.hi||r.en}
+    btn.append(ts,tx);wrap.append(btn)
+    if(activeTab==='recipe'&&r.hi&&normDup(r.hi)===normDup(r.en)){
+      const det=document.createElement('details');det.style.cssText='padding:0 14px 4px 66px;font-size:14px;color:var(--muted)'
+      const sum=document.createElement('summary');sum.style.cursor='pointer';sum.textContent='View original'
+      const qp=document.createElement('p');qp.lang=m.language||'hi';qp.dir='auto';qp.style.margin='4px 0 0';qp.textContent=r.hi
+      det.append(sum,qp);wrap.append(det)
+    }
+    list.append(wrap)
   })
 
   const asBox=$('detail-asides');asBox.replaceChildren()
@@ -1115,15 +1328,75 @@ function renderDetail(){
   fu.append(hi)
   if(m.followup.en){const en=document.createElement('p');en.className='fu-en';en.textContent=m.followup.en;fu.append(en)}
   const acts=document.createElement('div');acts.className='fu-actions'
+  const listen=document.createElement('button');listen.type='button';listen.className='btn-outline'
+  listen.textContent='Listen to question'
+  listen.onclick=async()=>{
+    const aa=$('assistant-audio')
+    if(!$('detail-audio').paused)$('detail-audio').pause()
+    listen.disabled=true;listen.textContent='Loading voice…'
+    try{
+      const r=await fetch('/v1/assistant/speak',{
+        method:'POST',headers:HDR_JSON,
+        body:JSON.stringify({text:m.followup.hi,language:m.language||'hi-IN',memory_id:m.is_sample?null:m.id})
+      })
+      const j=await r.json()
+      if(!r.ok){announce(j.error||'Assistant voice unavailable.');listen.textContent='Listen to question';return}
+      aa.src='data:'+(j.mime_type||'audio/wav')+';base64,'+j.audio_base64
+      await aa.play()
+      announce(j.label||'AI assistant voice playing.')
+      listen.textContent=j.cached?'Replay (cached)':'Replay question'
+      refreshMode()
+    }catch{
+      announce('Assistant voice unavailable. Question text remains visible.')
+      listen.textContent='Listen to question'
+    }finally{listen.disabled=false}
+  }
   const rec=document.createElement('button');rec.type='button';rec.className='btn-dark';rec.textContent='Record answer';rec.onclick=()=>openRecorder(m.followup)
   const later=document.createElement('button');later.type='button';later.className='btn-outline';later.textContent='Answer later'
   later.onclick=async()=>{fuState='later';renderDetail();if(fuTargetId)await fetch('/v1/followups/'+fuTargetId+'/defer',{method:'POST',headers:HDR})}
   const skip=document.createElement('button');skip.type='button';skip.className='btn-outline';skip.textContent='Skip'
   skip.onclick=async()=>{fuState='skipped';renderDetail();if(fuTargetId)await fetch('/v1/followups/'+fuTargetId+'/skip',{method:'POST',headers:HDR})}
-  acts.append(rec,later,skip);fu.append(acts)
+  acts.append(listen,rec,later,skip);fu.append(acts)
+  const aiNote=document.createElement('span');aiNote.className='meta-line';aiNote.style.fontSize='13px'
+  aiNote.textContent='Audio uses AI assistant voice (Bulbul), never impersonating the speaker.'
+  fu.append(aiNote)
 }
 $('tab-transcript').onclick=()=>{activeTab='transcript';renderDetail()}
 $('tab-recipe').onclick=()=>{activeTab='recipe';renderDetail()}
+$('tab-translation').onclick=()=>{activeTab='translation';renderDetail()}
+
+function renderTranslationOutput(){
+  const m=currentMem;const box=$('tr-output');box.replaceChildren()
+  if(!m||!(m.translations||[]).length){$('tr-copy-btn').hidden=true;return}
+  const tgt=$('tr-target-lang').value
+  const match=m.translations.find(t=>t.target_language===tgt)||m.translations[0]
+  if(!match){$('tr-copy-btn').hidden=true;return}
+  $('tr-status').textContent=(match.stale?'Transcript changed — translation is stale. ':'')+'Model: '+match.model+' · Target: '+match.target_language
+  const p=document.createElement('div');p.className='usage-card'
+  const orig=document.createElement('p');orig.className='meta-line';orig.dir='auto';orig.textContent='Translated text:'
+  const tx=document.createElement('p');tx.style.cssText='margin:0;font-size:18px;line-height:1.6';tx.dir='auto';tx.lang=match.target_language;tx.textContent=match.translated_text
+  p.append(orig,tx);box.append(p)
+  $('tr-copy-btn').hidden=false
+  $('tr-copy-btn').onclick=()=>{navigator.clipboard?.writeText(match.translated_text).then(()=>announce('Translation copied.'))}
+}
+$('tr-consent').onchange=()=>{$('tr-run-btn').disabled=!apiConfigured||!$('tr-consent').checked}
+$('tr-target-lang').onchange=()=>renderTranslationOutput()
+$('tr-run-btn').onclick=async()=>{
+  if(!currentMem||currentMem.is_sample||!$('tr-consent').checked)return
+  $('tr-run-btn').disabled=true;$('tr-status').textContent='Translating…'
+  try{
+    const r=await fetch('/v1/memories/'+encodeURIComponent(currentMem.id)+'/translate',{
+      method:'POST',headers:HDR_JSON,
+      body:JSON.stringify({target_language:$('tr-target-lang').value,consent:true})
+    })
+    const j=await r.json()
+    if(!r.ok){$('tr-status').textContent=j.error||'Translation failed.';return}
+    currentMem.translations=[j,...(currentMem.translations||[]).filter(t=>t.id!==j.id)]
+    $('tr-status').textContent=j.cached?'Loaded cached translation (0 calls).':'Translation complete.'
+    renderTranslationOutput();refreshMode()
+  }catch{$('tr-status').textContent='Network error during translation.'}
+  finally{$('tr-run-btn').disabled=!apiConfigured||!$('tr-consent').checked}
+}
 $('detail-play-btn').onclick=()=>{
   const a=$('detail-audio');if(!a.getAttribute('src')){announce('Sample text example — record audio to play.');return}
   const n=attachGain(a);if(n&&n.ctx.state==='suspended')n.ctx.resume().catch(()=>{})
@@ -1138,11 +1411,40 @@ $('detail-audio').ontimeupdate=()=>{
   if(Number.isFinite(a.duration))$('detail-total').textContent=fmtSec(a.duration)
   if(currentMem)drawWave($('detail-wave-svg'),detailPeaks||DEMO_BARS,activeRow,currentMem.rows,a)
 }
-$('detail-delete-btn').onclick=async()=>{
+$('detail-download-btn').onclick=()=>{
+  if(!currentMem?.audioSrc)return
+  const a=document.createElement('a')
+  a.href=currentMem.audioSrc
+  a.download=(currentMem.title||'recording')+'.'+(extMap[currentMem.mime_type]||'webm')
+  a.click()
+}
+$('detail-edit-btn').onclick=()=>{
+  if(!currentMem?.is_guest)return
+  $('gedit-title').value=currentMem.title||''
+  $('gedit-speaker').value=currentMem.speaker_label||''
+  $('gedit-kind').value=currentMem.kind||'plain'
+  $('gedit-notes').value=currentMem.notes||''
+  $('guest-edit-panel').hidden=false
+}
+$('gedit-cancel-btn').onclick=()=>{$('guest-edit-panel').hidden=true}
+$('gedit-save-btn').onclick=async()=>{
+  if(!currentMem?.is_guest)return
+  const existing=await GuestDB.get(currentMem.id)
+  if(!existing)return
+  existing.title=$('gedit-title').value.trim()||'Untitled memory'
+  existing.speaker_label=$('gedit-speaker').value.trim()||'Unnamed speaker'
+  existing.kind=$('gedit-kind').value
+  existing.notes=$('gedit-notes').value.trim()
+  existing.updated_at=Date.now()
+  await GuestDB.save(existing)
+  $('guest-edit-panel').hidden=true
+  await loadLibrary()
+  await openGuest(existing.id,false)
+  setDetailFeedback('Guest recording updated locally in this browser.','ok')
+}
+$('detail-delete-btn').onclick=()=>{
   if(!currentMem||currentMem.is_sample)return
-  if(!confirm('Delete this memory permanently?'))return
-  await fetch('/v1/memories/'+currentMem.id,{method:'DELETE',headers:HDR})
-  showView('library');loadLibrary()
+  openDeleteDialog(currentMem)
 }
 let organisingInFlight=false
 async function runOrganise(useLive){
@@ -1215,12 +1517,36 @@ $('org-live-btn').onclick=()=>{$('organise-dialog').close();runOrganise(true)}
 $('org-local-btn').onclick=()=>{$('organise-dialog').close();runOrganise(false)}
 $('org-cancel-btn').onclick=()=>{$('organise-dialog').close()}
 
-// Ask (grounded multilingual search, excludes samples by default)
+// Ask (grounded multilingual search, excludes samples by default; local IndexedDB search in guest mode)
 $('ask-form').onsubmit=async e=>{
   e.preventDefault()
   const q=$('ask-input').value.trim();if(!q)return
+  const box=$('ask-results');box.replaceChildren()
+  if(clientMode==='guest'){
+    const ql=q.toLowerCase()
+    const rows=await GuestDB.list()
+    const hits=rows.filter(g=>((g.title||'')+' '+(g.speaker_label||'')+' '+(g.notes||'')+' '+(g.transcript_text||'')).toLowerCase().includes(ql))
+    if($('ask-include-samples').checked){
+      for(const s of SAMPLES){
+        const hay=(s.title+' '+s.speaker_label+' '+s.rows.map(x=>x.hi+' '+x.en).join(' ')).toLowerCase()
+        if(hay.includes(ql))hits.push({id:s.id,title:s.title,speaker_label:s.speaker_label,notes:s.rows[0]?.hi||'',is_sample:true})
+      }
+    }
+    const badge=document.createElement('span');badge.className='state-badge';badge.textContent=hits.length?'SUPPORTED':'ABSENT'
+    const msg=document.createElement('p');msg.className='meta-line';msg.textContent=hits.length?`Found ${hits.length} local match(es).`:'I could not find that in your guest recordings.'
+    box.append(badge,msg)
+    for(const m of hits){
+      const card=document.createElement('div');card.className='search-hit'
+      const t=document.createElement('strong');t.textContent=m.title+' — '+m.speaker_label+(m.is_sample?' (Sample)':'')
+      const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='17px';ex.dir='auto';ex.textContent=m.notes||m.transcript_text||'Audio note'
+      const pb=document.createElement('button');pb.type='button';pb.className='btn-link';pb.textContent='Open memory'
+      pb.onclick=()=>{if(m.is_sample)openSample(SAMPLES.find(s=>s.id===m.id)||SAMPLES[0]);else openGuest(m.id,false)}
+      card.append(t,ex,pb);box.append(card)
+    }
+    return
+  }
   const r=await fetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:$('ask-include-samples').checked})})
-  const j=await r.json();const box=$('ask-results');box.replaceChildren()
+  const j=await r.json()
   const badge=document.createElement('span');badge.className='state-badge';badge.textContent=(j.status||'absent').toUpperCase()
   const msg=document.createElement('p');msg.className='meta-line';msg.textContent=j.message||''
   box.append(badge,msg)
@@ -1375,24 +1701,336 @@ $('rev-transcribe-btn').onclick=async()=>{
 $('rev-cancel-btn').onclick=()=>{if(confirm('Discard this recording?')){showView('library')}}
 $('rev-save-btn').onclick=async()=>{
   if(!pendingBlob)return
+  const selLang=($('rec-lang')?.value)||''
+  const dur=Number.isFinite($('review-audio').duration)&&$('review-audio').duration>0?Math.round($('review-audio').duration*1000):Math.round(activeElapsedMs)
+  if(clientMode==='guest'){
+    const gid='guest_'+Date.now()+'_'+Math.random().toString(36).slice(2,8)
+    const rec={
+      id:gid,title:$('rev-title').value.trim()||'Untitled memory',
+      speaker_label:$('rev-speaker').value.trim()||'Unnamed speaker',
+      kind:$('rev-kind').value,language:pendingLang||selLang||'hi-IN',
+      transcript_text:($('text').value||pendingTranscript||'').trim(),
+      audio_blob:pendingBlob,mime_type:(pendingBlob.type||'audio/webm').split(';')[0],
+      byte_size:pendingBlob.size||0,duration_ms:dur,is_guest:true,
+      created_at:Date.now(),updated_at:Date.now(),
+    }
+    await GuestDB.save(rec)
+    announce('Saved locally in this browser (IndexedDB). Zero network uploads.')
+    await loadLibrary()
+    showView('library')
+    return
+  }
   const mr=await fetch('/v1/memories',{
     method:'POST',headers:HDR_JSON,
     body:JSON.stringify({
       title:$('rev-title').value.trim()||'Untitled memory',
       speaker_label:$('rev-speaker').value.trim()||'Unnamed speaker',
-      kind:$('rev-kind').value,language:pendingLang||'hi-IN',
+      kind:$('rev-kind').value,language:pendingLang||selLang||'hi-IN',
+      selected_language:selLang,detected_language:pendingLang||'',
       transcript_text:($('text').value||pendingTranscript||'').trim(),
       words:pendingWords,
     })
   })
   const mem=await mr.json()
   const mime=(pendingBlob.type||'audio/webm').split(';')[0]
-  const dur=Number.isFinite($('review-audio').duration)&&$('review-audio').duration>0?Math.round($('review-audio').duration*1000):Math.round(activeElapsedMs)
   await fetch('/v1/memories/'+mem.id+'/audio',{method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1','X-Duration-Ms':String(dur)},body:pendingBlob})
   if(fuTargetId){
     await fetch('/v1/followups/'+fuTargetId+'/answer',{method:'POST',headers:HDR_JSON,body:JSON.stringify({answer_text:pendingTranscript||'Voice clarification attached',answer_memory_id:mem.id})})
   }
   await loadLibrary();openPersonal(mem.id,false)
+}
+
+// Guest browser-only IndexedDB store (survives browser refresh & restart)
+const GUEST_MODE_KEY='bolpotli_client_mode'
+const AUTH_SESSION_KEY='bolpotli_auth_session'
+let clientMode=localStorage.getItem(GUEST_MODE_KEY)||'local'
+let supabaseCfg={url:'',anonKey:'',configured:false}
+let authSession=null
+try{authSession=JSON.parse(localStorage.getItem(AUTH_SESSION_KEY)||'null')}catch{authSession=null}
+
+const GuestDB={
+  name:'BolPotliGuestDB',
+  open(){
+    return new Promise((res,rej)=>{
+      if(!('indexedDB' in window))return rej(new Error('IndexedDB unavailable'))
+      const req=indexedDB.open(this.name,1)
+      req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('recordings'))req.result.createObjectStore('recordings',{keyPath:'id'})}
+      req.onsuccess=()=>res(req.result)
+      req.onerror=()=>rej(req.error)
+    })
+  },
+  async save(rec){
+    const db=await this.open()
+    return new Promise((res,rej)=>{const tx=db.transaction('recordings','readwrite');tx.objectStore('recordings').put(rec);tx.oncomplete=()=>res(rec);tx.onerror=()=>rej(tx.error)})
+  },
+  async get(id){
+    const db=await this.open()
+    return new Promise((res,rej)=>{const tx=db.transaction('recordings','readonly');const r=tx.objectStore('recordings').get(id);r.onsuccess=()=>res(r.result||null);r.onerror=()=>rej(r.error)})
+  },
+  async list(){
+    const db=await this.open()
+    return new Promise((res,rej)=>{const tx=db.transaction('recordings','readonly');const r=tx.objectStore('recordings').getAll();r.onsuccess=()=>res((r.result||[]).sort((a,b)=>(b.updated_at||0)-(a.updated_at||0)));r.onerror=()=>rej(r.error)})
+  },
+  async remove(id){
+    const db=await this.open()
+    return new Promise((res,rej)=>{const tx=db.transaction('recordings','readwrite');tx.objectStore('recordings').delete(id);tx.oncomplete=()=>res(true);tx.onerror=()=>rej(tx.error)})
+  },
+  async clearAll(){
+    const db=await this.open()
+    return new Promise((res,rej)=>{const tx=db.transaction('recordings','readwrite');tx.objectStore('recordings').clear();tx.oncomplete=()=>res(true);tx.onerror=()=>rej(tx.error)})
+  },
+}
+
+const blobToBase64=blob=>new Promise((res,rej)=>{
+  const fr=new FileReader()
+  fr.onload=()=>res(String(fr.result||'').split(',')[1]||'')
+  fr.onerror=()=>rej(fr.error)
+  fr.readAsDataURL(blob)
+})
+
+function updateAuthUI(){
+  const signedIn=Boolean(authSession?.access_token&&authSession?.user?.email)
+  $('auth-google-btn').hidden=!supabaseCfg.configured||signedIn
+  $('auth-email-form').hidden=!supabaseCfg.configured||signedIn
+  $('auth-signout-btn').hidden=!signedIn
+  $('auth-migrate-btn').hidden=!(signedIn&&supabaseCfg.configured)
+  if(signedIn){
+    $('auth-status-line').textContent=`Signed in as ${authSession.user.email} (cloud session active)`
+  }else if(clientMode==='guest'){
+    $('auth-status-line').textContent='Guest mode · Browser-only IndexedDB (no account, no uploads)'
+  }else{
+    $('auth-status-line').textContent='Local Python mode (SQLite on this device)'
+  }
+}
+
+$('auth-guest-btn').onclick=async()=>{
+  clientMode='guest'
+  localStorage.setItem(GUEST_MODE_KEY,'guest')
+  updateAuthUI()
+  await loadLibrary()
+  await loadStoragePrivacy()
+  announce('Switched to guest browser-only IndexedDB mode.')
+}
+$('auth-google-btn').onclick=()=>{
+  if(!supabaseCfg.configured)return
+  const redirect=encodeURIComponent(window.location.origin+'/')
+  window.location.href=`${supabaseCfg.url}/auth/v1/authorize?provider=google&redirect_to=${redirect}`
+}
+$('auth-email-form').onsubmit=async e=>{
+  e.preventDefault()
+  const email=$('auth-email-input').value.trim()
+  if(!email||!supabaseCfg.configured)return
+  $('auth-note-line').textContent='Sending sign-in link…'
+  try{
+    const r=await fetch(`${supabaseCfg.url}/auth/v1/otp`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','apikey':supabaseCfg.anonKey},
+      body:JSON.stringify({email,create_user:true}),
+    })
+    $('auth-note-line').textContent=r.ok?'Check your email for the sign-in link.':'Could not send sign-in email.'
+  }catch{$('auth-note-line').textContent='Authentication service unreachable.'}
+}
+$('auth-signout-btn').onclick=async()=>{
+  authSession=null
+  localStorage.removeItem(AUTH_SESSION_KEY)
+  personalMems=[];currentMem=null;pendingBlob=null
+  revokeDetailObjectUrl()
+  updateAuthUI()
+  await loadLibrary()
+  showView('library')
+  announce('Signed out and cleared in-memory session data.')
+}
+$('auth-migrate-btn').onclick=async()=>{
+  if(!authSession?.access_token)return
+  if(!confirm('Upload your local guest recordings to your private Supabase cloud account? Nothing is uploaded without this confirmation.'))return
+  const r=await fetch('/v1/migrate/local-to-cloud',{
+    method:'POST',
+    headers:{...HDR_JSON,'Authorization':'Bearer '+authSession.access_token},
+    body:JSON.stringify({consent:true}),
+  })
+  const j=await r.json().catch(()=>({}))
+  $('auth-note-line').textContent=r.ok?`Migrated ${j.objects_uploaded||0} object(s).`:(j.error||'Cloud migration unavailable.')
+}
+
+// Restore Supabase session hash if redirected back from OAuth / magic link
+if(window.location.hash&&window.location.hash.includes('access_token=')){
+  const hp=new URLSearchParams(window.location.hash.slice(1))
+  const tok=hp.get('access_token')
+  const exp=Number(hp.get('expires_in')||3600)
+  if(tok){
+    authSession={access_token:tok,expires_at:Date.now()+exp*1000,user:{email:'Verified user'}}
+    localStorage.setItem(AUTH_SESSION_KEY,JSON.stringify(authSession))
+    history.replaceState(null,'',window.location.pathname)
+  }
+}
+// Handle expired sessions safely
+if(authSession?.expires_at&&Date.now()>authSession.expires_at){
+  authSession=null
+  localStorage.removeItem(AUTH_SESSION_KEY)
+  announce('Your session expired. Sign in again to access cloud recordings.')
+}
+
+// Accessible Delete Confirmation Dialog
+let pendingDeleteTarget=null
+function openDeleteDialog(mem){
+  if(!mem||mem.is_sample)return
+  pendingDeleteTarget=mem
+  const dur=mem.duration_ms?fmtMs(mem.duration_ms):'—'
+  $('del-dialog-meta').textContent=`"${mem.title||'Untitled'}" · ${mem.speaker_label||'Unnamed speaker'} · ${dur}`
+  $('del-linked-fu').checked=false
+  $('del-download-btn').hidden=!mem.asset_id
+  $('delete-dialog').showModal()
+}
+$('del-cancel-btn').onclick=()=>{$('delete-dialog').close();pendingDeleteTarget=null}
+$('del-download-btn').onclick=()=>{
+  if(pendingDeleteTarget?.asset_id){
+    const a=document.createElement('a')
+    a.href='/v1/assets/'+pendingDeleteTarget.asset_id+'/play'
+    a.download=(pendingDeleteTarget.title||'recording')+'.audio'
+    a.click()
+  }
+}
+$('del-confirm-btn').onclick=async()=>{
+  const target=pendingDeleteTarget
+  if(!target)return
+  const delFu=Boolean($('del-linked-fu').checked)
+  $('delete-dialog').close()
+  pendingDeleteTarget=null
+  if(target.is_guest||clientMode==='guest'){
+    await GuestDB.remove(target.id)
+    announce('Guest recording deleted from this browser.')
+    await loadLibrary()
+    if(!$('view-settings').hidden)await loadStoragePrivacy()
+    else showView('library')
+    return
+  }
+  const r=await fetch('/v1/memories/'+target.id+'/delete',{method:'POST',headers:HDR_JSON,body:JSON.stringify({delete_linked_followups:delFu})})
+  const j=await r.json().catch(()=>({}))
+  if(j.status==='pending_cleanup'){
+    announce('Deletion queued: some cloud files are still pending cleanup.')
+  }else if(target.is_guest){
+    await GuestDB.remove(target.id)
+    announce('Guest recording deleted from this browser.')
+  }else if(r.ok){
+    announce('Recording permanently deleted.')
+  }else{
+    announce(j.error||'Could not delete recording.')
+  }
+  await loadLibrary()
+  if(!$('view-settings').hidden)await loadStoragePrivacy()
+  else showView('library')
+}
+if($('detail-delete-btn'))$('detail-delete-btn').onclick=()=>{if(currentMem&&!currentMem.is_sample)openDeleteDialog(currentMem)}
+
+// Storage & Privacy settings
+const fmtBytes=b=>{const n=Number(b||0);if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB'}
+async function loadStoragePrivacy(){
+  if(clientMode==='guest'){
+    try{
+      const rows=await GuestDB.list()
+      const totalBytes=rows.reduce((s,g)=>s+Number(g.byte_size||0),0)
+      $('storage-mode-line').textContent=`Storage mode: guest (browser IndexedDB) · ${rows.length} recordings · zero cloud uploads`
+      $('storage-usage-line').textContent=`${fmtBytes(totalBytes)} stored locally in this browser`
+      $('storage-bar-wrap').setAttribute('aria-valuenow','0')
+      $('storage-bar-fill').style.width='0%'
+      const mBox=$('sp-recordings-list');mBox.replaceChildren()
+      if(!rows.length){const p=document.createElement('p');p.className='meta-line';p.textContent='No guest recordings yet.';mBox.append(p)}
+      for(const m of rows.sort((a,b)=>(b.byte_size||0)-(a.byte_size||0))){
+        const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--divider)'
+        const info=document.createElement('span');info.style.fontSize='14px';info.textContent=`${m.title} (${fmtBytes(m.byte_size||0)})`
+        const del=document.createElement('button');del.type='button';del.className='btn-outline btn-danger';del.style.minHeight='36px';del.textContent='Delete';del.onclick=()=>openDeleteDialog({...m,is_guest:true})
+        row.append(info,del);mBox.append(row)
+      }
+      const gBox=$('sp-grants-list');gBox.replaceChildren()
+      const gp=document.createElement('p');gp.className='meta-line';gp.textContent='Shared links are disabled in guest mode.';gBox.append(gp)
+    }catch{$('sp-status-line').textContent='Could not read browser IndexedDB.'}
+    return
+  }
+  try{
+    const [sumR,memR,grR]=await Promise.all([
+      fetch('/v1/storage/summary'),
+      fetch('/v1/memories?samples=0&sort=size_desc'),
+      fetch('/v1/grants'),
+    ])
+    const sum=await sumR.json(),mems=(await memR.json()).memories||[],grants=(await grR.json()).grants||[]
+    $('storage-mode-line').textContent=`Storage mode: ${sum.storage_mode||'local'} · ${sum.recording_count||0} recordings · ${sum.active_grants||0} active share links`+((sum.pending_deletion_jobs||0)?` · ${sum.pending_deletion_jobs} deletion job(s) pending`:'')
+    $('storage-usage-line').textContent=`${fmtBytes(sum.total_bytes)} used of ${fmtBytes(sum.quota_bytes)} (${sum.percent_used||0}%)`
+    $('storage-bar-wrap').setAttribute('aria-valuenow',String(Math.round(sum.percent_used||0)))
+    $('storage-bar-fill').style.width=(sum.percent_used||0)+'%'
+
+    const mBox=$('sp-recordings-list');mBox.replaceChildren()
+    if(!mems.length){const p=document.createElement('p');p.className='meta-line';p.textContent='No personal recordings yet.';mBox.append(p)}
+    for(const m of mems){
+      const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--divider)'
+      const info=document.createElement('span');info.style.fontSize='14px';info.textContent=`${m.title} (${fmtBytes(m.byte_size||0)})`
+      const del=document.createElement('button');del.type='button';del.className='btn-outline btn-danger';del.style.minHeight='36px';del.textContent='Delete';del.onclick=()=>openDeleteDialog(m)
+      row.append(info,del);mBox.append(row)
+    }
+
+    const gBox=$('sp-grants-list');gBox.replaceChildren()
+    if(!grants.length){const p=document.createElement('p');p.className='meta-line';p.textContent='No active shared links.';gBox.append(p)}
+    for(const g of grants){
+      const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--divider)'
+      const info=document.createElement('span');info.style.fontSize='14px';info.textContent=`${g.memory_title||'Recording'} → ${g.recipient_label}`
+      const rev=document.createElement('button');rev.type='button';rev.className='btn-outline';rev.style.minHeight='36px';rev.textContent='Revoke';rev.onclick=async()=>{await fetch('/v1/grants/'+g.id,{method:'DELETE',headers:HDR});await loadStoragePrivacy()}
+      row.append(info,rev);gBox.append(row)
+    }
+  }catch{$('sp-status-line').textContent='Could not load storage summary.'}
+}
+$('sp-export-btn').onclick=async()=>{
+  if(clientMode==='guest'){
+    $('sp-status-line').textContent='Exporting guest IndexedDB archive…'
+    const rows=await GuestDB.list()
+    const items=[]
+    for(const r of rows){
+      const b64=r.audio_blob?await blobToBase64(r.audio_blob):null
+      items.push({...r,audio_blob:undefined,audio_base64:b64})
+    }
+    const blob=new Blob([JSON.stringify({format:'bolpotli.guest.archive.v1',exported_at:Date.now(),count:items.length,memories:items},null,2)],{type:'application/json'})
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='bolpotli-guest-archive.json';a.click()
+    $('sp-status-line').textContent=`Exported ${items.length} guest recording(s) with playable audio.`
+    return
+  }
+  $('sp-status-line').textContent='Preparing archive export…'
+  const r=await fetch('/v1/export?audio=1')
+  const blob=new Blob([await r.text()],{type:'application/json'})
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='bolpotli-archive.json';a.click()
+  $('sp-status-line').textContent='Archive exported with original playable audio.'
+}
+$('sp-clear-cache-btn').onclick=async()=>{
+  const r=await fetch('/v1/cache/clear',{method:'POST',headers:HDR_JSON,body:'{}'})
+  const j=await r.json()
+  $('sp-status-line').textContent=`Cleared cache (AI: ${j.ai_cache_removed||0}, STT: ${j.stt_cache_removed||0}, TTS: ${j.tts_cache_removed||0}).`
+  loadStoragePrivacy()
+}
+$('sp-revoke-all-btn').onclick=async()=>{
+  if(!confirm('Revoke all active shared links immediately?'))return
+  const r=await fetch('/v1/grants/revoke-all',{method:'POST',headers:HDR_JSON,body:'{}'})
+  const j=await r.json()
+  $('sp-status-line').textContent=`Revoked ${j.revoked_count||0} shared link(s).`
+  loadStoragePrivacy()
+}
+$('sp-delete-all-btn').onclick=async()=>{
+  const conf=prompt('Type DELETE ALL to permanently delete every personal recording:')
+  if(!conf)return
+  if(clientMode==='guest'){
+    if(conf.trim().toUpperCase()!=='DELETE ALL'){$('sp-status-line').textContent='Cancelled.';return}
+    await GuestDB.clearAll()
+    $('sp-status-line').textContent='All guest IndexedDB recordings deleted.'
+    loadLibrary();loadStoragePrivacy();return
+  }
+  const r=await fetch('/v1/memories/delete-all',{method:'POST',headers:HDR_JSON,body:JSON.stringify({confirm:conf})})
+  const j=await r.json()
+  $('sp-status-line').textContent=r.ok?`Deleted ${j.deleted_count||0} recording(s).`:(j.error||'Cancelled.')
+  loadLibrary();loadStoragePrivacy()
+}
+$('sp-delete-account-btn').onclick=async()=>{
+  const conf=prompt('Recent authentication required. Type DELETE MY ACCOUNT to permanently delete all data and revoke access:')
+  if(!conf)return
+  const r=await fetch('/v1/account/delete',{method:'POST',headers:{...HDR_JSON,'X-Reauth-Confirmed':'1'},body:JSON.stringify({confirm:conf})})
+  const j=await r.json()
+  $('sp-status-line').textContent=r.ok?'Account data deleted and all links revoked.':(j.error||'Cancelled.')
+  loadLibrary();loadStoragePrivacy()
 }
 
 // Boot cleanly to Library Home (zero paid calls)

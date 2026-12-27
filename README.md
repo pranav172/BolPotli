@@ -10,23 +10,28 @@ An open-source, privacy-first multilingual voice archive for family recipes, mem
 
 ---
 
-## Current Status (`v0.7.0` — Day 2 Complete)
+## Current Status (`v0.8.0` — Day 3 Local, Uncommitted)
 
 | Layer | Status | Verified Proof |
 |---|---|---|
 | Local capture & replay (≤25s mic / ≤30s upload) | Working | Day 1 `POST /transcribe`, live waveform, `autoGainControl`, low-mic warning |
 | Durable private archive & immutable originals | Working | SQLite (`data/bolpotli.db`) + SHA-256 verified blob store (`data/blobs/`) |
 | Transcript revisions & optimistic concurrency | Working | Raw revision preserved; stale `expected_revision` returns `409 Conflict` |
-| Single-call Agent Coordinator (`bolpotli/coordinator.py`) | Working | 7 typed tools, **Sarvam 105B** single-call extract + strict local span validation + offline fallback |
-| Grounded English / Hindi / Romanized Hindi search | Working | Prominent zero-cost search bar returning `SUPPORTED`, `AMBIGUOUS`, or `ABSENT` + `Play from <timestamp>` |
-| Follow-up workflow (`Record answer` / `Skip` / `Answer later`) | Working | Max 1 question at a time, separate answer recording, persisted in SQLite, none for stories/messages |
+| Single-call Agent Coordinator (`bolpotli/coordinator.py`) | Working | 7 typed tools, **Sarvam 105B** single-call extract (`ORGANISE_v4`), clause segmentation, strict local span + semantic validation, offline fallback |
+| Grounded English / Hindi / Romanized Hindi search | Working | Zero-cost search bar returning `SUPPORTED`, `AMBIGUOUS`, or `ABSENT` + `Play from <timestamp>` (`include_samples=false` default) |
+| Follow-up workflow (`Record answer` / `Skip` / `Answer later`) | Working | Max 1 question at a time, neutral English fallback, separate answer recording, persisted in SQLite, none for stories/messages |
+| Language capability registry (`bolpotli/languages.py`) | Working | 11 Sarvam languages (`GET /v1/languages`), recording language selector (`Auto-detect` default), honest live verification flags |
+| Translation tab (`POST /v1/memories/{id}/translate`) | Mock-tested | `sarvam-translate:v1` / `mayura:v1`, explicit consent, single batched call, SQLite `translations` cache, stale invalidation & purge on delete |
+| Spoken follow-ups (`POST /v1/assistant/speak`) | Mock-tested | `bulbul:v4-flash`, explicit click only, AI assistant voice label, SQLite `tts_cache`, replay & purge on delete |
 | Custom player controls | Working | Speed `0.75× / 1× / 1.25× / 1.5×`, `+6 dB / +12 dB` boost with `DynamicsCompressorNode`, inline rename/speaker/kind |
-| API cost controls | Working | SHA-256 STT cache, SQLite `ai_cache`, `X-Idempotency-Key`, in-flight locking, `BOLPOTLI_DAILY_BUDGET_INR` limit, live header counter |
-| Automated tests | **30/30 passed** | `test_day1.py` + `test_domain.py` + `test_http.py` + `test_day2.py` |
+| API cost controls | Working | Persistent `stt_cache`, `ai_cache`, `translations`, `tts_cache`, `X-Idempotency-Key`, in-flight locking, atomic `BOLPOTLI_DAILY_BUDGET_INR` reservation |
+| Automated tests | **82/82 (9 new storage/auth tests)** | `test_day1.py` + `tests/test_*.py` including `test_day3.py`, `test_storage_auth_privacy.py`, and Playwright E2E |
 | Evaluation harness | **30/30 passed** | `evals/run_eval.py` against `evals/cases.jsonl` |
+| Storage, Auth & Deletion | **Local/Guest/Cloud ready** | `bolpotli/auth.py`, `bolpotli/storage.py`, `supabase/migrations/*.sql`, `docs/PRIVACY_AND_STORAGE.md` (cloud not provisioned) |
 | Live Saaras v4 call | **Verified (Day 1)** | Real 12s Hindi recording transcribed with word-timed phrases (`0:01`, `0:04`, `0:10`) |
 | Live Sarvam 105B verification | **Verified (Day 2)** | `sarvam-105b` (`reasoning_effort: "none"`): HTTP `200`, `finish_reason: stop`, `0` reasoning tokens, `842` chars, **`969 ms`**, no fallback |
-| Screen-reader & multi-viewport manual QA | Pending manual | NVDA / TalkBack / VoiceOver walkthrough not yet executed |
+| Live Translate & Bulbul verification | Pending manual | Not yet called live; mocked-tested only |
+| Screen-reader & axe-core audit | Pending manual | `axe-core` not installed; NVDA / TalkBack / VoiceOver walkthrough pending |
 
 ---
 
