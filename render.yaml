@@ -9,7 +9,7 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: BOLPOTLI_STORAGE_MODE
-        value: guest
+        sync: false
       - key: BOLPOTLI_NON_INTERACTIVE
         value: "1"
       - key: BOLPOTLI_BIND_HOST

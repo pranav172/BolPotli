@@ -148,7 +148,7 @@ class App(BaseHTTPRequestHandler):
             body = bytes(data)
             ct = content_type or "text/html; charset=utf-8"
         else:
-            body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            body = json.dumps(data, ensure_ascii=False, default=str).encode("utf-8")
             ct = content_type or "application/json; charset=utf-8"
         if tr is not None:
             tr.status = status
@@ -766,8 +766,12 @@ class App(BaseHTTPRequestHandler):
             self._send_error(e)
         except Exception as exc:
             import re as _re
+            import traceback as _tb
+            tb_last = _tb.extract_tb(exc.__traceback__)[-1] if exc.__traceback__ else None
+            loc = f"{Path(tb_last.filename).name}:{tb_last.lineno}" if tb_last else "unknown"
+            sqlstate = getattr(exc, "sqlstate", None)
             safe_msg = _re.sub(r"://[^@\s]+@", "://<redacted>@", str(exc))[:180]
-            print(f"[BolPotli] 500 {type(exc).__name__}: {safe_msg}", flush=True)
+            print(f"[BolPotli] 500 path={path} exc={type(exc).__name__} sqlstate={sqlstate} loc={loc}: {safe_msg}", flush=True)
             self.send(500, {"error": "A server error occurred. Your recording is safe.", "code": "internal_error"})
 
     # ---------- PATCH ----------
@@ -818,8 +822,12 @@ class App(BaseHTTPRequestHandler):
             self._send_error(e)
         except Exception as exc:
             import re as _re
+            import traceback as _tb
+            tb_last = _tb.extract_tb(exc.__traceback__)[-1] if exc.__traceback__ else None
+            loc = f"{Path(tb_last.filename).name}:{tb_last.lineno}" if tb_last else "unknown"
+            sqlstate = getattr(exc, "sqlstate", None)
             safe_msg = _re.sub(r"://[^@\s]+@", "://<redacted>@", str(exc))[:180]
-            print(f"[BolPotli] 500 {type(exc).__name__}: {safe_msg}", flush=True)
+            print(f"[BolPotli] 500 path={path} exc={type(exc).__name__} sqlstate={sqlstate} loc={loc}: {safe_msg}", flush=True)
             self.send(500, {"error": "A server error occurred. Your recording is safe.", "code": "internal_error"})
 
     # ---------- DELETE ----------
@@ -850,8 +858,12 @@ class App(BaseHTTPRequestHandler):
             self._send_error(e)
         except Exception as exc:
             import re as _re
+            import traceback as _tb
+            tb_last = _tb.extract_tb(exc.__traceback__)[-1] if exc.__traceback__ else None
+            loc = f"{Path(tb_last.filename).name}:{tb_last.lineno}" if tb_last else "unknown"
+            sqlstate = getattr(exc, "sqlstate", None)
             safe_msg = _re.sub(r"://[^@\s]+@", "://<redacted>@", str(exc))[:180]
-            print(f"[BolPotli] 500 {type(exc).__name__}: {safe_msg}", flush=True)
+            print(f"[BolPotli] 500 path={path} exc={type(exc).__name__} sqlstate={sqlstate} loc={loc}: {safe_msg}", flush=True)
             self.send(500, {"error": "A server error occurred. Your recording is safe.", "code": "internal_error"})
 
 

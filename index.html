@@ -1840,23 +1840,29 @@ function renderDetail(){
       listen.textContent='Listen to question'
     }finally{listen.disabled=false}
   }
+  const isAnswered=(m.followup.status==='answered')
   const rec=document.createElement('button');rec.type='button';rec.className='btn-dark'
-  rec.textContent=m.followup.status==='answered'?'Update answer':'Record answer'
+  rec.textContent=isAnswered?'Update answer':'Record answer'
   rec.onclick=()=>{
     if(m.is_sample){openRecorder(m.followup);return}
     openFollowupAnswerDialog(m.followup,'record')
   }
-  const typ=document.createElement('button');typ.type='button';typ.className='btn-outline'
-  typ.textContent='Type answer'
-  typ.onclick=()=>{
-    if(m.is_sample){openRecorder(m.followup);return}
-    openFollowupAnswerDialog(m.followup,'type')
+  if(isAnswered){
+    acts.append(listen,rec)
+  }else{
+    const typ=document.createElement('button');typ.type='button';typ.className='btn-outline'
+    typ.textContent='Type answer'
+    typ.onclick=()=>{
+      if(m.is_sample){openRecorder(m.followup);return}
+      openFollowupAnswerDialog(m.followup,'type')
+    }
+    const later=document.createElement('button');later.type='button';later.className='btn-outline';later.textContent='Answer later'
+    later.onclick=async()=>{fuState='later';renderDetail();if(fuTargetId)await apiFetch('/v1/followups/'+fuTargetId+'/defer',{method:'POST',headers:HDR})}
+    const skip=document.createElement('button');skip.type='button';skip.className='btn-outline';skip.textContent='Skip'
+    skip.onclick=async()=>{fuState='skipped';renderDetail();if(fuTargetId)await apiFetch('/v1/followups/'+fuTargetId+'/skip',{method:'POST',headers:HDR})}
+    acts.append(listen,rec,typ,later,skip)
   }
-  const later=document.createElement('button');later.type='button';later.className='btn-outline';later.textContent='Answer later'
-  later.onclick=async()=>{fuState='later';renderDetail();if(fuTargetId)await apiFetch('/v1/followups/'+fuTargetId+'/defer',{method:'POST',headers:HDR})}
-  const skip=document.createElement('button');skip.type='button';skip.className='btn-outline';skip.textContent='Skip'
-  skip.onclick=async()=>{fuState='skipped';renderDetail();if(fuTargetId)await apiFetch('/v1/followups/'+fuTargetId+'/skip',{method:'POST',headers:HDR})}
-  acts.append(listen,rec,typ,later,skip);fu.append(acts)
+  fu.append(acts)
   const aiNote=document.createElement('span');aiNote.className='meta-line';aiNote.style.fontSize='13px'
   aiNote.textContent='Audio uses AI assistant voice (Bulbul), never impersonating the speaker.'
   fu.append(aiNote)
@@ -2392,6 +2398,7 @@ function openFollowupAnswerDialog(fu,mode='record'){
   $('fua-speaker').placeholder=currentMem.speaker_label||'Same as original memory'
   $('fua-text').value=fu.answer_text||''
   $('fua-audio').hidden=true;$('fua-audio').removeAttribute('src')
+  $('fua-rec-btn').hidden=false
   $('fua-rerecord-btn').hidden=true
   $('fua-timer').textContent='00:00'
   $('fua-consent').checked=false
@@ -2443,6 +2450,7 @@ $('fua-rec-btn').onclick=async()=>{
         if(fuaUrl)URL.revokeObjectURL(fuaUrl)
         fuaUrl=URL.createObjectURL(b)
         $('fua-audio').src=fuaUrl;$('fua-audio').hidden=false
+        $('fua-rec-btn').hidden=true
         $('fua-rerecord-btn').hidden=false
         $('fua-transcribe-btn').disabled=!apiConfigured||!$('fua-consent').checked
       }
@@ -2462,6 +2470,7 @@ $('fua-rerecord-btn').onclick=()=>{
   if(fuaUrl){try{URL.revokeObjectURL(fuaUrl)}catch{};fuaUrl=null}
   fuaBlob=null;fuaTranscribed=false;fuaPendingMemId=null
   $('fua-audio').hidden=true;$('fua-audio').removeAttribute('src')
+  $('fua-rec-btn').hidden=false
   $('fua-rerecord-btn').hidden=true;$('fua-timer').textContent='00:00'
   $('fua-transcribe-btn').disabled=true
 }
@@ -2535,14 +2544,38 @@ $('fua-save-btn').onclick=async()=>{
       body:JSON.stringify({answer_text:ansText||'Voice clarification attached',answer_memory_id:ansMemId})
     })
     const sj=await sr.json().catch(()=>({}))
-    if(!sr.ok){setFuaFeedback(sj.error||'Could not link answer to this memory.','error');return}
+    if(!sr.ok){
+      // Reconcile against persisted server state on ambiguous 5xx before allowing duplicate submission
+      if(sr.status>=500){
+        try{
+          const rr=await apiFetch('/v1/memories/'+encodeURIComponent(parentId))
+          if(rr.ok){
+            const pm=await rr.json()
+            const matched=(pm.followups||[]).find(f=>f.id===fuId&&f.status==='answered'&&(!ansMemId||f.answer_memory_id===ansMemId))
+            if(matched){
+              $('followup-answer-dialog').close()
+              recordingContext={mode:'new_memory',parentMemoryId:null,followupId:null,question:null,returnTab:null,returnPlaybackPosition:null}
+              await openPersonal(parentId,false,retTab)
+              setDetailFeedback('Answer saved inside this memory.','ok')
+              return
+            }
+          }
+        }catch{}
+      }
+      setFuaFeedback(sj.error||'Could not link answer to this memory.','error')
+      return
+    }
     $('followup-answer-dialog').close()
     recordingContext={mode:'new_memory',parentMemoryId:null,followupId:null,question:null,returnTab:null,returnPlaybackPosition:null}
-    await openPersonal(parentId,false,retTab)
-    const da=$('detail-audio')
-    if(da&&retPos>0){try{da.currentTime=retPos}catch{}}
-    setDetailFeedback('Answer saved inside this memory.','ok')
-    announce('Answer saved inside this memory.')
+    try{
+      await openPersonal(parentId,false,retTab)
+      const da=$('detail-audio')
+      if(da&&retPos>0){try{da.currentTime=retPos}catch{}}
+      setDetailFeedback('Answer saved inside this memory.','ok')
+      announce('Answer saved inside this memory.')
+    }catch{
+      setDetailFeedback('Answer saved, but refreshing the view failed. Reload to view it.','ok')
+    }
   }catch{setFuaFeedback('Network error while saving answer. Your recording is preserved.','error')}
   finally{fuaSaveInFlight=false;$('fua-save-btn').disabled=false;$('fua-save-btn').textContent='Save answer'}
 }
