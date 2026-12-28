@@ -55,8 +55,15 @@ def _new_id(prefix: str) -> str:
 class BolPotliService:
     """Single domain facade used by the HTTP router and tests."""
 
-    def __init__(self, db: Database, blobs: LocalBlobStore, sarvam: SarvamClient | None = None):
+    def __init__(
+        self,
+        db: Database,
+        blobs: LocalBlobStore,
+        sarvam: SarvamClient | None = None,
+        worker_db: Any | None = None,
+    ):
         self.db = db
+        self.worker_db = worker_db
         self.blobs = blobs
         self.sarvam = sarvam or SarvamClient("")
         self.coordinator = AgentCoordinator(self.sarvam)
@@ -64,8 +71,18 @@ class BolPotliService:
         self._inflight: set[tuple[str, str]] = set()
         self.ensure_samples()
 
+    @property
+    def _is_postgres(self) -> bool:
+        return getattr(self.db, "backend_name", "sqlite") == "postgresql"
+
     def daily_spend_inr(self) -> float:
         day_start = int(time.time() // 86400) * 86400 * 1000
+        if self._is_postgres:
+            row = self.db.query_one(
+                "SELECT public.bolpotli_global_daily_spend(?) AS total",
+                (day_start,),
+            )
+            return round(float((row or {}).get("total") or 0.0), 4)
         row = self.db.query_one(
             "SELECT COALESCE(SUM(estimated_inr), 0.0) AS total FROM usage_ledger WHERE created_at >= ? AND status IN ('ok', 'reserved', 'uncertain')",
             (day_start,),
@@ -94,6 +111,22 @@ class BolPotliService:
         user_budget = get_user_daily_budget_inr()
         day_start = int(time.time() // 86400) * 86400 * 1000
         res_id = _new_id("use")
+
+        if self._is_postgres:
+            try:
+                self.db.query_one(
+                    "SELECT public.bolpotli_reserve_budget(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS id",
+                    (res_id, owner_id, memory_id, operation, product, float(estimated_inr), float(budget), float(user_budget), day_start, now_ms()),
+                    owner_id=owner_id,
+                )
+                return res_id
+            except Exception as e:
+                msg = str(e)
+                if "user_quota_exceeded" in msg:
+                    raise ServiceError(429, "user_quota_exceeded", f"Your daily AI quota (₹{user_budget:.2f}) has been reached.") from e
+                if "budget_exceeded" in msg:
+                    raise ServiceError(429, "budget_exceeded", f"Global daily spending limit (₹{budget:.2f}) reached.") from e
+                raise
 
         def _tx(cur):
             row_global = cur.execute(
@@ -157,6 +190,7 @@ class BolPotliService:
         row = self.db.query_one(
             "SELECT response_json FROM stt_cache WHERE cache_key = ? AND owner_id = ?",
             (cache_key, owner_id),
+            owner_id=owner_id,
         )
         if not row:
             return None
@@ -184,6 +218,7 @@ class BolPotliService:
                 language or "", mode, timestamp_granularity,
                 json.dumps(result, ensure_ascii=False), now_ms(),
             ),
+            owner_id=owner_id,
         )
 
     def prune_stale_cache(self, max_age_hours: int = 24) -> int:
@@ -195,7 +230,22 @@ class BolPotliService:
         )
         return cur.rowcount or 0
 
-    def _settle_budget(self, res_id: str, status: str, latency_ms: int, final_inr: float | None = None) -> None:
+    def _settle_budget(
+        self,
+        res_id: str,
+        status: str,
+        latency_ms: int,
+        final_inr: float | None = None,
+        *,
+        owner_id: str = "local",
+    ) -> None:
+        if self._is_postgres:
+            self.db.query_one(
+                "SELECT public.bolpotli_settle_budget(?, ?, ?, ?, ?)",
+                (res_id, owner_id, status, int(latency_ms), None if final_inr is None else float(final_inr)),
+                owner_id=owner_id,
+            )
+            return
         if final_inr is None:
             self.db.execute(
                 "UPDATE usage_ledger SET status=?, latency_ms=? WHERE id=?",
@@ -229,8 +279,60 @@ class BolPotliService:
         with self._inflight_lock:
             self._inflight.discard(key)
 
-    # ---------- Seed labelled fictional samples ----------
+    # ---------- Seed labelled fictional samples (SQLite only; static read-only in PostgreSQL) ----------
+    @staticmethod
+    def _static_sample_dict(s: dict[str, Any]) -> dict[str, Any]:
+        draft = deterministic_organise(
+            {"id": s["id"], "title": s["title"], "language": s["language"], "revision": 1, "asset_id": None},
+            s["words"], s["phrases"], s["kind"],
+        )
+        return {
+            "id": s["id"],
+            "title": s["title"],
+            "speaker_label": s["speaker_label"],
+            "kind": s["kind"],
+            "language": s["language"],
+            "original_language": s["language"],
+            "selected_language": "",
+            "detected_language": "",
+            "translation_target_language": "",
+            "is_sample": True,
+            "date_precision": s["date_precision"],
+            "approx_date": s["approx_date"],
+            "revision": 1,
+            "notes": s["notes"],
+            "created_at": 0,
+            "updated_at": 0,
+            "asset": None,
+            "transcript": {
+                "id": f"tr_{s['id']}",
+                "revision": 1,
+                "source": "sample",
+                "language": s["language"],
+                "text": s["transcript"],
+                "words": s["words"],
+                "phrases": s["phrases"],
+                "created_at": 0,
+            },
+            "derivative": {
+                "id": f"drv_{s['id']}",
+                "kind": s["kind"],
+                "model": "saved-sample-v1",
+                "source_revision": 1,
+                "data": draft,
+                "stale": False,
+                "approved": True,
+                "created_at": 0,
+            },
+            "followups": [],
+            "translations": [],
+        }
+
     def ensure_samples(self) -> None:
+        # In PostgreSQL cloud mode, owner_id is a verified UUID referencing auth.users.
+        # Never insert fictional demo samples with hardcoded owner_id='local'.
+        if self._is_postgres:
+            return
         for s in sample_records():
             existing = self.db.query_one("SELECT id FROM memories WHERE id = ?", (s["id"],))
             if existing:
@@ -240,7 +342,7 @@ class BolPotliService:
                 """INSERT INTO memories
                 (id, owner_id, title, speaker_label, kind, language, is_sample, date_precision,
                  approx_date, revision, notes, created_at, updated_at)
-                VALUES (?, 'local', ?, ?, ?, ?, 1, ?, ?, 1, ?, ?, ?)""",
+                VALUES (?, 'local', ?, ?, ?, ?, TRUE, ?, ?, 1, ?, ?, ?)""",
                 (
                     s["id"], s["title"], s["speaker_label"], s["kind"], s["language"],
                     s["date_precision"], s["approx_date"], s["notes"], ts, ts,
@@ -264,7 +366,7 @@ class BolPotliService:
             self.db.execute(
                 """INSERT INTO derivatives
                 (id, memory_id, kind, model, source_revision, payload_json, stale, approved, created_at)
-                VALUES (?, ?, ?, 'saved-sample-v1', 1, ?, 0, 1, ?)""",
+                VALUES (?, ?, ?, 'saved-sample-v1', 1, ?, FALSE, TRUE, ?)""",
                 (_new_id("drv"), s["id"], s["kind"], json.dumps(draft, ensure_ascii=False), ts),
             )
 
@@ -272,6 +374,7 @@ class BolPotliService:
         self.db.execute(
             "INSERT INTO audit_events (id, actor_id, memory_id, action, result, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (_new_id("aud"), actor_id, memory_id, action, result, now_ms()),
+            owner_id=actor_id if actor_id != "local" else None,
         )
 
     def _record_usage(self, operation: str, product: str, status: str, latency_ms: int, estimated_inr: float, memory_id: str | None = None) -> None:
@@ -290,19 +393,34 @@ class BolPotliService:
         kind: str | None = None,
         sort: str = "updated_desc",
     ) -> list[dict[str, Any]]:
-        sql = "SELECT * FROM memories WHERE owner_id = ? AND deleted_at IS NULL"
+        sql = """SELECT
+                m.id, m.title, m.speaker_label, m.kind, m.language, m.is_sample,
+                m.date_precision, m.approx_date, m.revision, m.updated_at, m.created_at,
+                (SELECT a.id FROM assets a WHERE a.memory_id = m.id ORDER BY a.created_at DESC LIMIT 1) AS asset_id,
+                (SELECT a.byte_size FROM assets a WHERE a.memory_id = m.id ORDER BY a.created_at DESC LIMIT 1) AS byte_size,
+                (SELECT a.duration_ms FROM assets a WHERE a.memory_id = m.id ORDER BY a.created_at DESC LIMIT 1) AS duration_ms,
+                (SELECT SUBSTR(t.text, 1, 140) FROM transcripts t WHERE t.memory_id = m.id ORDER BY t.revision DESC LIMIT 1) AS tr_text,
+                (SELECT t.source FROM transcripts t WHERE t.memory_id = m.id ORDER BY t.revision DESC LIMIT 1) AS tr_source,
+                (SELECT COUNT(*) FROM followups f WHERE f.memory_id = m.id AND f.status = 'answered') AS answer_count
+            FROM memories m
+            WHERE m.owner_id = ? AND m.deleted_at IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM followups f_ans
+                  JOIN memories m_par ON f_ans.memory_id = m_par.id
+                  WHERE f_ans.answer_memory_id = m.id
+                    AND m_par.deleted_at IS NULL
+              )"""
         params: list[Any] = [owner_id]
         if not include_samples:
-            sql += " AND is_sample = 0"
+            sql += " AND m.is_sample = FALSE"
         if kind and kind in ALLOWED_KINDS:
-            sql += " AND kind = ?"
+            sql += " AND m.kind = ?"
             params.append(kind)
-        sql += " ORDER BY is_sample ASC, updated_at DESC"
-        rows = self.db.query_all(sql, tuple(params))
+        sql += " ORDER BY m.is_sample ASC, m.updated_at DESC"
+        rows = self.db.query_all(sql, tuple(params), owner_id=owner_id)
         out = []
         for r in rows:
-            asset = self.db.query_one("SELECT id, mime_type, byte_size, duration_ms, state FROM assets WHERE memory_id = ? ORDER BY created_at DESC LIMIT 1", (r["id"],))
-            tr = self.db.query_one("SELECT revision, text, source FROM transcripts WHERE memory_id = ? ORDER BY revision DESC LIMIT 1", (r["id"],))
+            tr_text = r.get("tr_text") or ""
             out.append({
                 "id": r["id"],
                 "title": r["title"],
@@ -313,17 +431,41 @@ class BolPotliService:
                 "date_precision": r["date_precision"],
                 "approx_date": r["approx_date"],
                 "revision": r["revision"],
-                "has_audio": asset is not None,
-                "asset_id": asset["id"] if asset else None,
-                "byte_size": int(asset["byte_size"]) if asset else 0,
-                "duration_ms": asset["duration_ms"] if asset else None,
-                "transcript_preview": (tr["text"][:140] if tr else ""),
-                "transcript_source": (tr["source"] if tr else None),
+                "has_audio": r.get("asset_id") is not None,
+                "asset_id": r.get("asset_id"),
+                "byte_size": int(r.get("byte_size") or 0),
+                "duration_ms": r.get("duration_ms"),
+                "answer_count": int(r.get("answer_count") or 0),
+                "transcript_preview": tr_text[:140],
+                "transcript_source": r.get("tr_source"),
                 "updated_at": r["updated_at"],
                 "created_at": r["created_at"],
             })
         if sort == "size_desc":
             out.sort(key=lambda m: (m["is_sample"], -m["byte_size"], -m["updated_at"]))
+        if self._is_postgres and include_samples:
+            for s in sample_records():
+                if kind and kind in ALLOWED_KINDS and s["kind"] != kind:
+                    continue
+                out.append({
+                    "id": s["id"],
+                    "title": s["title"],
+                    "speaker_label": s["speaker_label"],
+                    "kind": s["kind"],
+                    "language": s["language"],
+                    "is_sample": True,
+                    "date_precision": s["date_precision"],
+                    "approx_date": s["approx_date"],
+                    "revision": 1,
+                    "has_audio": False,
+                    "asset_id": None,
+                    "byte_size": 0,
+                    "duration_ms": None,
+                    "transcript_preview": s["transcript"][:140],
+                    "transcript_source": "sample",
+                    "updated_at": 0,
+                    "created_at": 0,
+                })
         return out
 
     def create_memory(
@@ -351,63 +493,216 @@ class BolPotliService:
         precision = "approx" if approx_date else "undated"
         orig_lang = detected_language or language or selected_language
 
-        self.db.execute(
-            """INSERT INTO memories
-            (id, owner_id, title, speaker_label, kind, language, original_language, selected_language,
-             detected_language, is_sample, date_precision, approx_date, revision, notes, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 1, ?, ?, ?)""",
-            (mid, owner_id, title, speaker_label, kind, language, orig_lang, selected_language, detected_language, precision, approx_date, notes, ts, ts),
-        )
-        if transcript_text.strip():
-            words = ingest_words(raw_words, transcript_text)
-            phrases = build_phrases(words)
+        tr_obj: dict[str, Any] | None = None
+        revisions_list: list[dict[str, Any]] = []
+        with self.db.session(owner_id=owner_id):
             self.db.execute(
-                """INSERT INTO transcripts
-                (id, memory_id, asset_id, revision, source, language, original_language, selected_language,
-                 detected_language, text, words_json, phrases_json, created_at)
-                VALUES (?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    _new_id("tr"), mid, transcript_source, language, orig_lang, selected_language, detected_language,
-                    normalize_text(transcript_text),
-                    json.dumps(words, ensure_ascii=False),
-                    json.dumps(phrases, ensure_ascii=False),
-                    ts,
-                ),
+                """INSERT INTO memories
+                (id, owner_id, title, speaker_label, kind, language, original_language, selected_language,
+                 detected_language, is_sample, date_precision, approx_date, revision, notes, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE, ?, ?, 1, ?, ?, ?)""",
+                (mid, owner_id, title, speaker_label, kind, language, orig_lang, selected_language, detected_language, precision, approx_date, notes, ts, ts),
+                owner_id=owner_id,
             )
-        self._audit("create_memory", "ok", mid, owner_id)
-        return self.get_memory(mid, owner_id=owner_id)
+            if transcript_text.strip():
+                tr_id = _new_id("tr")
+                norm_text = normalize_text(transcript_text)
+                words = ingest_words(raw_words, transcript_text)
+                phrases = build_phrases(words)
+                if self._is_postgres:
+                    self.db.execute(
+                        """INSERT INTO transcripts
+                        (id, memory_id, owner_id, asset_id, revision, source, language, original_language, selected_language,
+                         detected_language, text, words_json, phrases_json, created_at)
+                        VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            tr_id, mid, owner_id, transcript_source, language, orig_lang, selected_language, detected_language,
+                            norm_text,
+                            json.dumps(words, ensure_ascii=False),
+                            json.dumps(phrases, ensure_ascii=False),
+                            ts,
+                        ),
+                        owner_id=owner_id,
+                    )
+                else:
+                    self.db.execute(
+                        """INSERT INTO transcripts
+                        (id, memory_id, asset_id, revision, source, language, original_language, selected_language,
+                         detected_language, text, words_json, phrases_json, created_at)
+                        VALUES (?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            tr_id, mid, transcript_source, language, orig_lang, selected_language, detected_language,
+                            norm_text,
+                            json.dumps(words, ensure_ascii=False),
+                            json.dumps(phrases, ensure_ascii=False),
+                            ts,
+                        ),
+                        owner_id=owner_id,
+                    )
+                tr_obj = {
+                    "id": tr_id,
+                    "revision": 1,
+                    "source": transcript_source,
+                    "language": language,
+                    "text": norm_text,
+                    "words": words,
+                    "phrases": phrases,
+                    "created_at": ts,
+                }
+                revisions_list = [{"revision": 1, "source": transcript_source, "created_at": ts}]
+            self._audit("create_memory", "ok", mid, owner_id)
+        # Return the inserted record directly instead of reloading via 8-query get_memory()
+        return {
+            "id": mid,
+            "title": title,
+            "speaker_label": speaker_label,
+            "kind": kind,
+            "language": language,
+            "original_language": orig_lang,
+            "selected_language": selected_language,
+            "detected_language": detected_language,
+            "translation_target_language": "",
+            "is_sample": False,
+            "date_precision": precision,
+            "approx_date": approx_date,
+            "revision": 1,
+            "notes": notes,
+            "created_at": ts,
+            "updated_at": ts,
+            "asset": None,
+            "transcript": tr_obj,
+            "derivative": None,
+            "followups": [],
+            "translations": [],
+            "grants": [],
+            "revisions": revisions_list,
+        }
+
+    def _get_latest_transcript(self, memory_id: str, owner_id: str) -> dict[str, Any] | None:
+        return self.db.query_one(
+            "SELECT * FROM transcripts WHERE memory_id = ? ORDER BY revision DESC LIMIT 1",
+            (memory_id,),
+            owner_id=owner_id,
+        )
 
     def _require_memory(self, memory_id: str, owner_id: str = "local") -> dict[str, Any]:
         row = self.db.query_one(
             "SELECT * FROM memories WHERE id = ? AND owner_id = ? AND deleted_at IS NULL",
             (memory_id, owner_id),
+            owner_id=owner_id,
         )
         if not row:
             raise ServiceError(404, "not_found", "Memory not found or unavailable.")
         return row
 
     def get_memory(self, memory_id: str, owner_id: str = "local", *, include_private_controls: bool = True) -> dict[str, Any]:
-        row = self._require_memory(memory_id, owner_id)
-        asset = self.db.query_one(
-            "SELECT id, role, mime_type, byte_size, duration_ms, checksum, state, created_at FROM assets WHERE memory_id = ? ORDER BY created_at DESC LIMIT 1",
-            (memory_id,),
-        )
-        tr = self.db.query_one(
-            "SELECT id, asset_id, revision, source, language, text, words_json, phrases_json, created_at FROM transcripts WHERE memory_id = ? ORDER BY revision DESC LIMIT 1",
-            (memory_id,),
-        )
-        drv = self.db.query_one(
-            "SELECT id, kind, model, source_revision, payload_json, stale, approved, created_at FROM derivatives WHERE memory_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
-            (memory_id,),
-        )
-        followups = self.db.query_all(
-            "SELECT id, field_name, question_text, language, status, answer_memory_id, answer_text, created_at, updated_at FROM followups WHERE memory_id = ? ORDER BY created_at DESC",
-            (memory_id,),
-        )
-        translations = self.db.query_all(
-            "SELECT id, transcript_revision, source_language, target_language, model, translation_version, translated_text, segments_json, stale, created_at FROM translations WHERE memory_id = ? AND owner_id = ? ORDER BY created_at DESC",
-            (memory_id, owner_id),
-        )
+        if self._is_postgres:
+            for s in sample_records():
+                if s["id"] == memory_id:
+                    return self._static_sample_dict(s)
+        if self._is_postgres:
+            # Single-round-trip batched fetch for high-latency cross-region PostgreSQL connections
+            with self.db.session(owner_id=owner_id):
+                bundle = self.db.query_one(
+                    """SELECT
+                        m.id, m.title, m.speaker_label, m.kind, m.language,
+                        m.original_language, m.selected_language, m.detected_language,
+                        m.translation_target_language, m.is_sample, m.date_precision,
+                        m.approx_date, m.revision, m.notes, m.created_at, m.updated_at,
+                        (SELECT row_to_json(a_sub) FROM (
+                            SELECT id, role, mime_type, byte_size, duration_ms, checksum, state, created_at
+                            FROM assets WHERE memory_id = m.id ORDER BY created_at DESC LIMIT 1
+                        ) a_sub) AS asset_json,
+                        (SELECT row_to_json(t_sub) FROM (
+                            SELECT id, asset_id, revision, source, language, text, words_json, phrases_json, created_at
+                            FROM transcripts WHERE memory_id = m.id ORDER BY revision DESC LIMIT 1
+                        ) t_sub) AS tr_json,
+                        (SELECT row_to_json(d_sub) FROM (
+                            SELECT id, kind, model, source_revision, payload_json, stale, approved, created_at
+                            FROM derivatives WHERE memory_id = m.id ORDER BY created_at DESC LIMIT 1
+                        ) d_sub) AS drv_json,
+                        COALESCE((SELECT json_agg(f_sub ORDER BY f_sub.created_at DESC) FROM (
+                            SELECT f.id, f.field_name, f.question_text, f.language, f.status,
+                                   f.answer_memory_id, f.answer_text, f.created_at, f.updated_at,
+                                   (SELECT a.id FROM assets a WHERE a.memory_id = f.answer_memory_id ORDER BY a.created_at DESC LIMIT 1) AS answer_asset_id,
+                                   (SELECT a.duration_ms FROM assets a WHERE a.memory_id = f.answer_memory_id ORDER BY a.created_at DESC LIMIT 1) AS answer_duration_ms,
+                                   (SELECT am.speaker_label FROM memories am WHERE am.id = f.answer_memory_id AND am.deleted_at IS NULL) AS answer_speaker_label
+                            FROM followups f WHERE f.memory_id = m.id
+                        ) f_sub), '[]'::json) AS followups_json,
+                        COALESCE((SELECT json_agg(tr_sub ORDER BY tr_sub.created_at DESC) FROM (
+                            SELECT id, transcript_revision, source_language, target_language, model,
+                                   translation_version, translated_text, segments_json, stale, created_at
+                            FROM translations WHERE memory_id = m.id AND owner_id = ?
+                        ) tr_sub), '[]'::json) AS translations_json,
+                        COALESCE((SELECT json_agg(g_sub ORDER BY g_sub.created_at DESC) FROM (
+                            SELECT id, recipient_label, role, expires_at, revoked_at, created_at
+                            FROM grants WHERE memory_id = m.id
+                        ) g_sub), '[]'::json) AS grants_json,
+                        COALESCE((SELECT json_agg(r_sub ORDER BY r_sub.revision DESC) FROM (
+                            SELECT revision, source, created_at
+                            FROM transcripts WHERE memory_id = m.id
+                        ) r_sub), '[]'::json) AS revisions_json
+                    FROM memories m
+                    WHERE m.id = ? AND m.owner_id = ? AND m.deleted_at IS NULL""",
+                    (owner_id, memory_id, owner_id),
+                    owner_id=owner_id,
+                )
+            if not bundle:
+                raise ServiceError(404, "not_found", "Memory not found or unavailable.")
+            row = bundle
+            asset = self.db.loads_json(bundle.get("asset_json"), None)
+            tr = self.db.loads_json(bundle.get("tr_json"), None)
+            drv = self.db.loads_json(bundle.get("drv_json"), None)
+            followups = self.db.loads_json(bundle.get("followups_json"), []) or []
+            translations = self.db.loads_json(bundle.get("translations_json"), []) or []
+            grants = (self.db.loads_json(bundle.get("grants_json"), []) or []) if include_private_controls else []
+            revisions = (self.db.loads_json(bundle.get("revisions_json"), []) or []) if include_private_controls else []
+        else:
+            with self.db.session(owner_id=owner_id):
+                row = self._require_memory(memory_id, owner_id)
+                asset = self.db.query_one(
+                    "SELECT id, role, mime_type, byte_size, duration_ms, checksum, state, created_at FROM assets WHERE memory_id = ? ORDER BY created_at DESC LIMIT 1",
+                    (memory_id,),
+                    owner_id=owner_id,
+                )
+                tr = self.db.query_one(
+                    "SELECT id, asset_id, revision, source, language, text, words_json, phrases_json, created_at FROM transcripts WHERE memory_id = ? ORDER BY revision DESC LIMIT 1",
+                    (memory_id,),
+                    owner_id=owner_id,
+                )
+                drv = self.db.query_one(
+                    "SELECT id, kind, model, source_revision, payload_json, stale, approved, created_at FROM derivatives WHERE memory_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                    (memory_id,),
+                    owner_id=owner_id,
+                )
+                followups = self.db.query_all(
+                    """SELECT f.id, f.field_name, f.question_text, f.language, f.status,
+                              f.answer_memory_id, f.answer_text, f.created_at, f.updated_at,
+                              (SELECT a.id FROM assets a WHERE a.memory_id = f.answer_memory_id ORDER BY a.created_at DESC LIMIT 1) AS answer_asset_id,
+                              (SELECT a.duration_ms FROM assets a WHERE a.memory_id = f.answer_memory_id ORDER BY a.created_at DESC LIMIT 1) AS answer_duration_ms,
+                              (SELECT am.speaker_label FROM memories am WHERE am.id = f.answer_memory_id AND am.deleted_at IS NULL) AS answer_speaker_label
+                    FROM followups f WHERE f.memory_id = ? ORDER BY f.created_at DESC""",
+                    (memory_id,),
+                    owner_id=owner_id,
+                )
+                translations = self.db.query_all(
+                    "SELECT id, transcript_revision, source_language, target_language, model, translation_version, translated_text, segments_json, stale, created_at FROM translations WHERE memory_id = ? AND owner_id = ? ORDER BY created_at DESC",
+                    (memory_id, owner_id),
+                    owner_id=owner_id,
+                )
+                grants = []
+                revisions = []
+                if include_private_controls:
+                    grants = self.db.query_all(
+                        "SELECT id, recipient_label, role, expires_at, revoked_at, created_at FROM grants WHERE memory_id = ? ORDER BY created_at DESC",
+                        (memory_id,),
+                        owner_id=owner_id,
+                    )
+                    revisions = self.db.query_all(
+                        "SELECT revision, source, created_at FROM transcripts WHERE memory_id = ? ORDER BY revision DESC",
+                        (memory_id,),
+                        owner_id=owner_id,
+                    )
         result: dict[str, Any] = {
             "id": row["id"],
             "title": row["title"],
@@ -463,15 +758,8 @@ class BolPotliService:
             ],
         }
         if include_private_controls:
-            grants = self.db.query_all(
-                "SELECT id, recipient_label, role, expires_at, revoked_at, created_at FROM grants WHERE memory_id = ? ORDER BY created_at DESC",
-                (memory_id,),
-            )
             result["grants"] = grants
-            result["revisions"] = self.db.query_all(
-                "SELECT revision, source, created_at FROM transcripts WHERE memory_id = ? ORDER BY revision DESC",
-                (memory_id,),
-            )
+            result["revisions"] = revisions
         return result
 
     def update_memory_metadata(
@@ -502,6 +790,7 @@ class BolPotliService:
                 (notes.strip()[:4000] if notes is not None else row["notes"]),
                 new_rev, ts, memory_id, owner_id,
             ),
+            owner_id=owner_id,
         )
         return self.get_memory(memory_id, owner_id=owner_id)
 
@@ -515,18 +804,20 @@ class BolPotliService:
         owner_id: str = "local",
         duration_ms: int | None = None,
     ) -> dict[str, Any]:
-        self._require_memory(memory_id, owner_id)
         clean_mime = (mime_type or "").split(";")[0].strip().lower()
         if clean_mime not in ALLOWED_MIME:
             raise ServiceError(415, "unsupported_media", "Use WAV, MP3, WebM, Ogg, AAC, or M4A audio.")
         if not data or len(data) > MAX_AUDIO_BYTES:
             raise ServiceError(413, "payload_too_large", "Audio file must be between 1 byte and 6 MiB.")
-        used_row = self.db.query_one(
-            """SELECT COALESCE(SUM(a.byte_size), 0) AS total
-            FROM assets a JOIN memories m ON a.memory_id = m.id
-            WHERE m.owner_id = ? AND m.deleted_at IS NULL""",
-            (owner_id,),
-        )
+        with self.db.session(owner_id=owner_id):
+            self._require_memory(memory_id, owner_id)
+            used_row = self.db.query_one(
+                """SELECT COALESCE(SUM(a.byte_size), 0) AS total
+                FROM assets a JOIN memories m ON a.memory_id = m.id
+                WHERE m.owner_id = ? AND m.deleted_at IS NULL""",
+                (owner_id,),
+                owner_id=owner_id,
+            )
         quota_bytes = get_max_storage_bytes_per_user()
         if quota_bytes > 0 and (int((used_row or {}).get("total") or 0) + len(data)) > quota_bytes:
             raise ServiceError(
@@ -536,19 +827,33 @@ class BolPotliService:
             )
         asset_id = _new_id("ast")
         ext = ALLOWED_MIME[clean_mime]
-        object_key = f"{asset_id}.{ext}"
-        checksum, byte_size = self.blobs.put(object_key, data)
-        if not self.blobs.verify(object_key, checksum):
-            raise ServiceError(500, "integrity_failed", "Saved audio failed checksum verification.")
+        object_key = f"{owner_id}/{asset_id}.{ext}" if self._is_postgres else f"{asset_id}.{ext}"
+        # Upload OUTSIDE any open DB transaction so pooled connections are never held during HTTP I/O
+        checksum, byte_size = self.blobs.put(object_key, data, mime_type=clean_mime)
+        # Skip redundant full download-after-upload on remote object storage (HTTP 200 already confirmed write)
+        if getattr(self.blobs, "backend_name", "local") == "local":
+            if not self.blobs.verify(object_key, checksum):
+                raise ServiceError(500, "integrity_failed", "Saved audio failed checksum verification.")
         ts = now_ms()
-        self.db.execute(
-            """INSERT INTO assets
-            (id, memory_id, role, object_key, mime_type, byte_size, duration_ms, checksum, state, created_at)
-            VALUES (?, ?, 'original', ?, ?, ?, ?, ?, 'verified', ?)""",
-            (asset_id, memory_id, object_key, clean_mime, byte_size, duration_ms, checksum, ts),
-        )
-        self.db.execute("UPDATE memories SET updated_at=? WHERE id=?", (ts, memory_id))
-        self._audit("attach_audio", "ok", memory_id, owner_id)
+        with self.db.session(owner_id=owner_id):
+            if self._is_postgres:
+                self.db.execute(
+                    """INSERT INTO assets
+                    (id, memory_id, owner_id, role, object_key, mime_type, byte_size, duration_ms, checksum, state, created_at)
+                    VALUES (?, ?, ?, 'original', ?, ?, ?, ?, ?, 'verified', ?)""",
+                    (asset_id, memory_id, owner_id, object_key, clean_mime, byte_size, duration_ms, checksum, ts),
+                    owner_id=owner_id,
+                )
+            else:
+                self.db.execute(
+                    """INSERT INTO assets
+                    (id, memory_id, role, object_key, mime_type, byte_size, duration_ms, checksum, state, created_at)
+                    VALUES (?, ?, 'original', ?, ?, ?, ?, ?, 'verified', ?)""",
+                    (asset_id, memory_id, object_key, clean_mime, byte_size, duration_ms, checksum, ts),
+                    owner_id=owner_id,
+                )
+            self.db.execute("UPDATE memories SET updated_at=? WHERE id=?", (ts, memory_id), owner_id=owner_id)
+            self._audit("attach_audio", "ok", memory_id, owner_id)
         return {
             "id": asset_id,
             "memory_id": memory_id,
@@ -563,8 +868,9 @@ class BolPotliService:
             """SELECT a.object_key, a.mime_type, m.deleted_at, m.owner_id
             FROM assets a JOIN memories m ON a.memory_id = m.id WHERE a.id = ?""",
             (asset_id,),
+            owner_id=owner_id,
         )
-        if not row or row["deleted_at"] is not None or row["owner_id"] != owner_id:
+        if not row or row["deleted_at"] is not None or str(row["owner_id"]) != str(owner_id):
             raise ServiceError(404, "not_found", "Audio asset not found.")
         return self.blobs.get(row["object_key"]), row["mime_type"]
 
@@ -574,7 +880,7 @@ class BolPotliService:
         self.db.execute(
             """INSERT INTO consent_events (id, memory_id, actor_id, operation, granted, created_at)
             VALUES (?, ?, ?, ?, ?, ?)""",
-            (_new_id("cns"), memory_id, owner_id, operation, 1 if granted else 0, now_ms()),
+            (_new_id("cns"), memory_id, owner_id, operation, bool(granted), now_ms()),
         )
 
     def transcribe_memory(
@@ -643,7 +949,7 @@ class BolPotliService:
                 ts,
             ),
         )
-        self.db.execute("UPDATE derivatives SET stale=1 WHERE memory_id=?", (memory_id,))
+        self.db.execute("UPDATE derivatives SET stale=TRUE WHERE memory_id=?", (memory_id,))
         self.db.execute("DELETE FROM ai_cache WHERE memory_id=?", (memory_id,))
         self.db.execute(
             "UPDATE memories SET revision=?, language=COALESCE(NULLIF(?, ''), language), updated_at=? WHERE id=?",
@@ -691,8 +997,8 @@ class BolPotliService:
                 ts,
             ),
         )
-        self.db.execute("UPDATE derivatives SET stale=1 WHERE memory_id=?", (memory_id,))
-        self.db.execute("UPDATE translations SET stale=1 WHERE memory_id=?", (memory_id,))
+        self.db.execute("UPDATE derivatives SET stale=TRUE WHERE memory_id=?", (memory_id,))
+        self.db.execute("UPDATE translations SET stale=TRUE WHERE memory_id=?", (memory_id,))
         self.db.execute("DELETE FROM ai_cache WHERE memory_id=?", (memory_id,))
         self.db.execute("UPDATE memories SET revision=?, updated_at=? WHERE id=?", (new_rev, ts, memory_id))
         self._audit("edit_transcript", "ok", memory_id, owner_id)
@@ -707,31 +1013,29 @@ class BolPotliService:
         use_live_llm: bool = False,
         owner_id: str = "local",
     ) -> dict[str, Any]:
-        row = self._require_memory(memory_id, owner_id)
-        tr = self.db.query_one(
-            "SELECT * FROM transcripts WHERE memory_id = ? ORDER BY revision DESC LIMIT 1",
-            (memory_id,),
-        )
-        if not tr:
-            raise ServiceError(400, "no_transcript", "Add or transcribe text before organising.")
-        target_kind = kind if kind in ALLOWED_KINDS else row["kind"]
-        words = self.db.loads_json(tr["words_json"], [])
-        phrases = self.db.loads_json(tr["phrases_json"], [])
-        asset_id = tr["asset_id"]
-        existing_fus = self.db.query_all("SELECT * FROM followups WHERE memory_id = ?", (memory_id,))
+        with self.db.session(owner_id=owner_id):
+            row = self._require_memory(memory_id, owner_id)
+            tr = self._get_latest_transcript(memory_id, owner_id)
+            if not tr:
+                raise ServiceError(400, "no_transcript", "Add or transcribe text before organising.")
+            target_kind = kind if kind in ALLOWED_KINDS else row["kind"]
+            words = self.db.loads_json(tr["words_json"], [])
+            phrases = self.db.loads_json(tr["phrases_json"], [])
+            asset_id = tr["asset_id"]
+            existing_fus = self.db.query_all("SELECT * FROM followups WHERE memory_id = ?", (memory_id,), owner_id=owner_id)
 
-        selected_llm = get_llm_model()
-        requested_model = selected_llm if (use_live_llm and self.sarvam.configured and not row["is_sample"]) else "offline-deterministic-v1"
-        cache_reasoning = "none" if requested_model == "sarvam-105b" else "disabled_by_model"
-        cache_key = make_cache_key(
-            "organise",
-            tr["text"],
-            requested_model,
-            target_kind,
-            row["revision"],
-            reasoning_effort=cache_reasoning,
-        )
-        cached_row = self.db.query_one("SELECT response_json, model FROM ai_cache WHERE cache_key = ?", (cache_key,))
+            selected_llm = get_llm_model()
+            requested_model = selected_llm if (use_live_llm and self.sarvam.configured and not row["is_sample"]) else "offline-deterministic-v1"
+            cache_reasoning = "none" if requested_model == "sarvam-105b" else "disabled_by_model"
+            cache_key = make_cache_key(
+                "organise",
+                tr["text"],
+                requested_model,
+                target_kind,
+                row["revision"],
+                reasoning_effort=cache_reasoning,
+            )
+            cached_row = self.db.query_one("SELECT response_json, model FROM ai_cache WHERE cache_key = ?", (cache_key,), owner_id=owner_id)
         cached_payload = self.db.loads_json(cached_row["response_json"], {}) if cached_row else None
         # Never reuse a poisoned empty cache entry for recipe/skill memories
         cache_usable = bool(
@@ -747,7 +1051,7 @@ class BolPotliService:
             est_llm = 0.0
             if requested_model in ALLOWED_LLM_MODELS:
                 est_llm = estimate_llm_inr(max(500, len(tr["text"]) * 2), 2048, conservative=True)
-                res_id = self._reserve_budget("organise", requested_model, est_llm, memory_id)
+                res_id = self._reserve_budget("organise", requested_model, est_llm, memory_id, owner_id=owner_id)
             self._acquire_inflight(memory_id, "organise")
             try:
                 coord = self.coordinator.coordinate_memory(
@@ -768,7 +1072,7 @@ class BolPotliService:
                 )
             except Exception:
                 if res_id:
-                    self._settle_budget(res_id, "error_unexpected", 0, 0.0)
+                    self._settle_budget(res_id, "error_unexpected", 0, 0.0, owner_id=owner_id)
                 raise
             finally:
                 self._release_inflight(memory_id, "organise")
@@ -811,16 +1115,16 @@ class BolPotliService:
             payload["diagnostics"] = diag
             if res_id:
                 if model_used in ALLOWED_LLM_MODELS:
-                    self._settle_budget(res_id, "ok", coord["latency_ms"], actual_est_inr)
+                    self._settle_budget(res_id, "ok", coord["latency_ms"], actual_est_inr, owner_id=owner_id)
                 elif provider_http_ok:
                     # HTTP 200 succeeded but parsing/validation failed: preserve latency & estimated cost
-                    self._settle_budget(res_id, "fallback_after_http_200", coord["latency_ms"], actual_est_inr)
+                    self._settle_budget(res_id, "fallback_after_http_200", coord["latency_ms"], actual_est_inr, owner_id=owner_id)
                 else:
                     fb_reason = (coord.get("fallback_reason") or "").lower()
                     if "unavailable" in fb_reason or "timeout" in fb_reason:
-                        self._settle_budget(res_id, "uncertain", 0, None)
+                        self._settle_budget(res_id, "uncertain", 0, None, owner_id=owner_id)
                     else:
-                        self._settle_budget(res_id, "fallback_offline", 0, 0.0)
+                        self._settle_budget(res_id, "fallback_offline", 0, 0.0, owner_id=owner_id)
             # NEVER cache fallback results as successful live responses
             should_cache = (
                 model_used == requested_model
@@ -828,20 +1132,38 @@ class BolPotliService:
                 and (target_kind not in ("recipe", "skill") or len(payload.get("steps") or []) > 0)
             )
             if should_cache:
-                self.db.execute(
-                    "INSERT OR REPLACE INTO ai_cache (cache_key, memory_id, operation, model, response_json, created_at) VALUES (?, ?, 'organise', ?, ?, ?)",
-                    (cache_key, memory_id, model_used, json.dumps(payload, ensure_ascii=False), now_ms()),
-                )
+                if self._is_postgres:
+                    self.db.execute(
+                        "INSERT OR REPLACE INTO ai_cache (cache_key, owner_id, memory_id, operation, model, response_json, created_at) VALUES (?, ?, ?, 'organise', ?, ?, ?)",
+                        (cache_key, owner_id, memory_id, model_used, json.dumps(payload, ensure_ascii=False), now_ms()),
+                        owner_id=owner_id,
+                    )
+                else:
+                    self.db.execute(
+                        "INSERT OR REPLACE INTO ai_cache (cache_key, memory_id, operation, model, response_json, created_at) VALUES (?, ?, 'organise', ?, ?, ?)",
+                        (cache_key, memory_id, model_used, json.dumps(payload, ensure_ascii=False), now_ms()),
+                        owner_id=owner_id,
+                    )
 
         ts = now_ms()
-        self.db.execute("UPDATE derivatives SET stale=1 WHERE memory_id=?", (memory_id,))
-        self.db.execute(
-            """INSERT INTO derivatives
-            (id, memory_id, kind, model, source_revision, payload_json, stale, approved, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)""",
-            (_new_id("drv"), memory_id, target_kind, model_used, row["revision"], json.dumps(payload, ensure_ascii=False), ts),
-        )
-        self.db.execute("UPDATE memories SET kind=?, updated_at=? WHERE id=?", (target_kind, ts, memory_id))
+        self.db.execute("UPDATE derivatives SET stale=TRUE WHERE memory_id=?", (memory_id,), owner_id=owner_id)
+        if self._is_postgres:
+            self.db.execute(
+                """INSERT INTO derivatives
+                (id, memory_id, owner_id, kind, model, source_revision, payload_json, stale, approved, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, FALSE, FALSE, ?)""",
+                (_new_id("drv"), memory_id, owner_id, target_kind, model_used, row["revision"], json.dumps(payload, ensure_ascii=False), ts),
+                owner_id=owner_id,
+            )
+        else:
+            self.db.execute(
+                """INSERT INTO derivatives
+                (id, memory_id, kind, model, source_revision, payload_json, stale, approved, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, FALSE, FALSE, ?)""",
+                (_new_id("drv"), memory_id, target_kind, model_used, row["revision"], json.dumps(payload, ensure_ascii=False), ts),
+                owner_id=owner_id,
+            )
+        self.db.execute("UPDATE memories SET kind=?, updated_at=? WHERE id=?", (target_kind, ts, memory_id), owner_id=owner_id)
         self._audit("organise", "ok", memory_id, owner_id)
         return self.get_memory(memory_id, owner_id=owner_id)
 
@@ -857,17 +1179,15 @@ class BolPotliService:
         sql = "SELECT * FROM memories WHERE owner_id = ? AND deleted_at IS NULL"
         params: list[Any] = [owner_id]
         if not include_samples:
-            sql += " AND is_sample = 0"
-        mems = self.db.query_all(sql, tuple(params))
+            sql += " AND is_sample = FALSE"
+        mems = self.db.query_all(sql, tuple(params), owner_id=owner_id)
         records: list[dict[str, Any]] = []
         for m in mems:
-            tr = self.db.query_one(
-                "SELECT text, phrases_json FROM transcripts WHERE memory_id = ? ORDER BY revision DESC LIMIT 1",
-                (m["id"],),
-            )
+            tr = self._get_latest_transcript(m["id"], owner_id)
             asset = self.db.query_one(
                 "SELECT duration_ms FROM assets WHERE memory_id = ? ORDER BY created_at DESC LIMIT 1",
                 (m["id"],),
+                owner_id=owner_id,
             )
             records.append({
                 "id": m["id"],
@@ -880,6 +1200,19 @@ class BolPotliService:
                 "phrases": self.db.loads_json(tr["phrases_json"], []) if tr else [],
                 "duration_ms": asset["duration_ms"] if asset else None,
             })
+        if self._is_postgres and include_samples:
+            for s in sample_records():
+                records.append({
+                    "id": s["id"],
+                    "title": s["title"],
+                    "speaker_label": s["speaker_label"],
+                    "kind": s["kind"],
+                    "language": s["language"],
+                    "is_sample": True,
+                    "transcript": s["transcript"],
+                    "phrases": s["phrases"],
+                    "duration_ms": None,
+                })
         return search_phrases(query, records, speaker_filter=speaker_filter)
 
     # ---------- Follow-ups (separate answers, never overwrite original) ----------
@@ -898,13 +1231,23 @@ class BolPotliService:
             raise ServiceError(422, "empty_question", "Question text is required.")
         fid = _new_id("fu")
         ts = now_ms()
-        self.db.execute(
-            """INSERT INTO followups
-            (id, memory_id, field_name, question_text, language, status, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 'open', ?, ?)""",
-            (fid, memory_id, field_name[:80], q, language, ts, ts),
-        )
-        return self.db.query_one("SELECT * FROM followups WHERE id = ?", (fid,)) or {}
+        if self._is_postgres:
+            self.db.execute(
+                """INSERT INTO followups
+                (id, memory_id, owner_id, field_name, question_text, language, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)""",
+                (fid, memory_id, owner_id, field_name[:80], q, language, ts, ts),
+                owner_id=owner_id,
+            )
+        else:
+            self.db.execute(
+                """INSERT INTO followups
+                (id, memory_id, field_name, question_text, language, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'open', ?, ?)""",
+                (fid, memory_id, field_name[:80], q, language, ts, ts),
+                owner_id=owner_id,
+            )
+        return self.db.query_one("SELECT * FROM followups WHERE id = ?", (fid,), owner_id=owner_id) or {}
 
     def answer_followup(
         self,
@@ -919,6 +1262,7 @@ class BolPotliService:
             """SELECT f.* FROM followups f JOIN memories m ON f.memory_id = m.id
             WHERE f.id = ? AND m.owner_id = ? AND m.deleted_at IS NULL""",
             (followup_id, owner_id),
+            owner_id=owner_id,
         )
         if not fu:
             raise ServiceError(404, "not_found", "Follow-up question not found.")
@@ -929,7 +1273,7 @@ class BolPotliService:
         if linked_id:
             self._require_memory(linked_id, owner_id)
         else:
-            # Save as a SEPARATE memory so the original recording stays intact
+            # Save as a SEPARATE linked answer memory so the original recording stays intact
             child = self.create_memory(
                 owner_id=owner_id,
                 title=f"Follow-up · {fu['field_name'] or 'Answer'}",
@@ -943,36 +1287,41 @@ class BolPotliService:
         self.db.execute(
             "UPDATE followups SET status='answered', answer_memory_id=?, answer_text=?, updated_at=? WHERE id=?",
             (linked_id, ans or "Voice clarification attached", now_ms(), followup_id),
+            owner_id=owner_id,
         )
-        return self.db.query_one("SELECT * FROM followups WHERE id = ?", (followup_id,)) or {}
+        return self.db.query_one("SELECT * FROM followups WHERE id = ?", (followup_id,), owner_id=owner_id) or {}
 
     def skip_followup(self, followup_id: str, *, owner_id: str = "local") -> dict[str, Any]:
         fu = self.db.query_one(
             """SELECT f.* FROM followups f JOIN memories m ON f.memory_id = m.id
             WHERE f.id = ? AND m.owner_id = ? AND m.deleted_at IS NULL""",
             (followup_id, owner_id),
+            owner_id=owner_id,
         )
         if not fu:
             raise ServiceError(404, "not_found", "Follow-up question not found.")
         self.db.execute(
             "UPDATE followups SET status='skipped', updated_at=? WHERE id=?",
             (now_ms(), followup_id),
+            owner_id=owner_id,
         )
-        return self.db.query_one("SELECT * FROM followups WHERE id = ?", (followup_id,)) or {}
+        return self.db.query_one("SELECT * FROM followups WHERE id = ?", (followup_id,), owner_id=owner_id) or {}
 
     def defer_followup(self, followup_id: str, *, owner_id: str = "local") -> dict[str, Any]:
         fu = self.db.query_one(
             """SELECT f.* FROM followups f JOIN memories m ON f.memory_id = m.id
             WHERE f.id = ? AND m.owner_id = ? AND m.deleted_at IS NULL""",
             (followup_id, owner_id),
+            owner_id=owner_id,
         )
         if not fu:
             raise ServiceError(404, "not_found", "Follow-up question not found.")
         self.db.execute(
             "UPDATE followups SET status='later', updated_at=? WHERE id=?",
             (now_ms(), followup_id),
+            owner_id=owner_id,
         )
-        return self.db.query_one("SELECT * FROM followups WHERE id = ?", (followup_id,)) or {}
+        return self.db.query_one("SELECT * FROM followups WHERE id = ?", (followup_id,), owner_id=owner_id) or {}
 
     # ---------- Persistent Batched Translation (Mayura / Sarvam Translate) ----------
     def translate_memory(
@@ -990,10 +1339,7 @@ class BolPotliService:
         cap = "translate_mayura" if model == "mayura:v1" else "translate_sarvam"
         if not is_supported_language(target_language, capability=cap):
             raise ServiceError(400, "unsupported_language", f"Translation to '{target_language}' is not supported by {model}.")
-        tr = self.db.query_one(
-            "SELECT * FROM transcripts WHERE memory_id = ? ORDER BY revision DESC LIMIT 1",
-            (memory_id,),
-        )
+        tr = self._get_latest_transcript(memory_id, owner_id)
         if not tr or not (tr.get("text") or "").strip():
             raise ServiceError(400, "no_transcript", "No transcript available to translate.")
         src_lang = tr.get("language") or row.get("language") or "auto"
@@ -1009,9 +1355,10 @@ class BolPotliService:
         existing = self.db.query_one(
             """SELECT * FROM translations
             WHERE memory_id=? AND owner_id=? AND transcript_revision=? AND target_language=?
-              AND model=? AND source_text_hash=? AND stale=0
+              AND model=? AND source_text_hash=? AND stale=FALSE
             ORDER BY created_at DESC LIMIT 1""",
             (memory_id, owner_id, tr["revision"], target_language, model, src_hash),
+            owner_id=owner_id,
         )
         if existing:
             return {
@@ -1043,22 +1390,22 @@ class BolPotliService:
         self._acquire_inflight(memory_id, f"translate:{target_language}")
         res_id = ""
         try:
-            res_id = self._reserve_budget("translate", model, est_cost, memory_id)
+            res_id = self._reserve_budget("translate", model, est_cost, memory_id, owner_id=owner_id)
             translated_text, latency_ms, diag = self.sarvam.translate_text(
                 batched, src_lang, target_language, model=model
             )
         except ProviderError as e:
             if res_id:
                 if e.status_code >= 500 or "timeout" in e.message.lower():
-                    self._settle_budget(res_id, "uncertain", 0, None)
+                    self._settle_budget(res_id, "uncertain", 0, None, owner_id=owner_id)
                 else:
-                    self._settle_budget(res_id, f"error_{e.status_code}", 0, 0.0)
+                    self._settle_budget(res_id, f"error_{e.status_code}", 0, 0.0, owner_id=owner_id)
             raise ServiceError(502 if e.status_code >= 400 else e.status_code, e.code, e.message) from e
         finally:
             self._release_inflight(memory_id, f"translate:{target_language}")
 
         final_cost = estimate_translate_inr(len(batched), conservative=False)
-        self._settle_budget(res_id, "ok", latency_ms, final_cost)
+        self._settle_budget(res_id, "ok", latency_ms, final_cost, owner_id=owner_id)
         diag["cache_status"] = "MISS"
         diag["estimated_inr"] = final_cost
 
@@ -1090,13 +1437,14 @@ class BolPotliService:
             """INSERT INTO translations
             (id, memory_id, owner_id, transcript_revision, source_language, target_language,
              model, source_text_hash, translation_version, translated_text, segments_json, stale, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 0, ?)""",
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, FALSE, ?)""",
             (
                 tid, memory_id, owner_id, tr["revision"], src_lang, target_language,
                 model, src_hash, translated_text, json.dumps(segments, ensure_ascii=False), now_ms(),
             ),
+            owner_id=owner_id,
         )
-        self.db.execute("UPDATE memories SET translation_target_language=? WHERE id=?", (target_language, memory_id))
+        self.db.execute("UPDATE memories SET translation_target_language=? WHERE id=?", (target_language, memory_id), owner_id=owner_id)
         return {
             "cached": False,
             "id": tid,
@@ -1134,6 +1482,7 @@ class BolPotliService:
         cached = self.db.query_one(
             "SELECT audio_base64, mime_type, speaker, model FROM tts_cache WHERE cache_key = ? AND owner_id = ?",
             (cache_key, owner_id),
+            owner_id=owner_id,
         )
         if cached:
             return {
@@ -1157,27 +1506,28 @@ class BolPotliService:
         if not self.sarvam.configured:
             raise ServiceError(503, "offline", "Assistant voice requires a configured Sarvam API key.")
         est_tts = estimate_tts_inr(len(clean), conservative=True)
-        res_id = self._reserve_budget("speak_prompt", model, est_tts, memory_id)
+        res_id = self._reserve_budget("speak_prompt", model, est_tts, memory_id, owner_id=owner_id)
         try:
             audio_b64, latency_ms, diag = self.sarvam.speak_prompt_bulbul(
                 clean, target_language=language, speaker=chosen_speaker, model=model
             )
         except ProviderError as e:
             if e.status_code >= 500 or "timeout" in e.message.lower():
-                self._settle_budget(res_id, "uncertain", 0, None)
+                self._settle_budget(res_id, "uncertain", 0, None, owner_id=owner_id)
             else:
-                self._settle_budget(res_id, f"error_{e.status_code}", 0, 0.0)
+                self._settle_budget(res_id, f"error_{e.status_code}", 0, 0.0, owner_id=owner_id)
             raise ServiceError(502, e.code, e.message) from e
         except Exception as e:
-            self._settle_budget(res_id, "uncertain", 0, None)
+            self._settle_budget(res_id, "uncertain", 0, None, owner_id=owner_id)
             raise ServiceError(502, "provider_error", "Assistant voice unavailable.") from e
         final_cost = estimate_tts_inr(len(clean), conservative=False)
-        self._settle_budget(res_id, "ok", latency_ms, final_cost)
+        self._settle_budget(res_id, "ok", latency_ms, final_cost, owner_id=owner_id)
         self.db.execute(
             """INSERT OR REPLACE INTO tts_cache
             (cache_key, owner_id, memory_id, language_code, model, speaker, text_hash, audio_base64, mime_type, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'audio/wav', ?)""",
             (cache_key, owner_id, memory_id, language, model, chosen_speaker, text_hash, audio_b64, now_ms()),
+            owner_id=owner_id,
         )
         diag["cache_status"] = "MISS"
         diag["estimated_inr"] = final_cost
@@ -1261,43 +1611,57 @@ class BolPotliService:
 
     # ---------- Portable export, storage summary, grants & durable deletion ----------
     def storage_summary(self, owner_id: str = "local") -> dict[str, Any]:
-        mem_row = self.db.query_one(
-            "SELECT COUNT(*) AS cnt FROM memories WHERE owner_id = ? AND is_sample = 0 AND deleted_at IS NULL",
-            (owner_id,),
-        )
-        asset_row = self.db.query_one(
-            """SELECT COALESCE(SUM(a.byte_size), 0) AS total, COUNT(*) AS asset_cnt
-            FROM assets a JOIN memories m ON a.memory_id = m.id
-            WHERE m.owner_id = ? AND m.deleted_at IS NULL""",
-            (owner_id,),
-        )
-        tts_row = self.db.query_one(
-            "SELECT COALESCE(SUM(LENGTH(audio_base64)), 0) AS b64_len, COUNT(*) AS cnt FROM tts_cache WHERE owner_id = ?",
-            (owner_id,),
-        )
-        pending_jobs = self.db.query_one(
-            "SELECT COUNT(*) AS cnt FROM deletion_jobs WHERE owner_id = ? AND status = 'pending'",
-            (owner_id,),
-        )
-        active_grants = self.db.query_one(
-            """SELECT COUNT(*) AS cnt FROM grants g JOIN memories m ON g.memory_id = m.id
-            WHERE m.owner_id = ? AND m.deleted_at IS NULL AND g.revoked_at IS NULL""",
-            (owner_id,),
-        )
-        audio_bytes = int((asset_row or {}).get("total") or 0)
-        tts_est_bytes = int(((tts_row or {}).get("b64_len") or 0) * 3 // 4)
+        # Single batched SQL query (1 round-trip instead of 6 sequential cross-region queries)
+        row = self.db.query_one(
+            """SELECT
+                (SELECT COUNT(*) FROM memories m
+                 WHERE m.owner_id = ? AND m.is_sample = FALSE AND m.deleted_at IS NULL
+                   AND NOT EXISTS (
+                       SELECT 1 FROM followups f
+                       JOIN memories mp ON f.memory_id = mp.id
+                       WHERE f.answer_memory_id = m.id AND mp.deleted_at IS NULL
+                   )) AS rec_count,
+                (SELECT COUNT(*) FROM memories m
+                 WHERE m.owner_id = ? AND m.is_sample = FALSE AND m.deleted_at IS NULL
+                   AND EXISTS (
+                       SELECT 1 FROM followups f
+                       JOIN memories mp ON f.memory_id = mp.id
+                       WHERE f.answer_memory_id = m.id AND mp.deleted_at IS NULL
+                   )) AS linked_count,
+                (SELECT COALESCE(SUM(a.byte_size), 0)
+                 FROM assets a JOIN memories m ON a.memory_id = m.id
+                 WHERE m.owner_id = ? AND m.deleted_at IS NULL) AS audio_bytes,
+                (SELECT COUNT(*)
+                 FROM assets a JOIN memories m ON a.memory_id = m.id
+                 WHERE m.owner_id = ? AND m.deleted_at IS NULL) AS asset_count,
+                (SELECT COALESCE(SUM(LENGTH(audio_base64)), 0)
+                 FROM tts_cache WHERE owner_id = ?) AS tts_b64_len,
+                (SELECT COUNT(*)
+                 FROM deletion_jobs WHERE owner_id = ? AND status = 'pending') AS pending_jobs,
+                (SELECT COUNT(*)
+                 FROM grants g JOIN memories m ON g.memory_id = m.id
+                 WHERE m.owner_id = ? AND m.deleted_at IS NULL AND g.revoked_at IS NULL) AS active_grants""",
+            (owner_id, owner_id, owner_id, owner_id, owner_id, owner_id, owner_id),
+            owner_id=owner_id,
+        ) or {}
+        audio_bytes = int(row.get("audio_bytes") or 0)
+        tts_est_bytes = int((row.get("tts_b64_len") or 0) * 3 // 4)
         quota_bytes = get_max_storage_bytes_per_user()
+        rec_count = int(row.get("rec_count") or 0)
+        asset_count = int(row.get("asset_count") or 0)
         return {
             "storage_mode": get_storage_mode(),
-            "recording_count": int((mem_row or {}).get("cnt") or 0),
-            "asset_count": int((asset_row or {}).get("asset_cnt") or 0),
+            "recording_count": rec_count,
+            "linked_answer_count": int(row.get("linked_count") or 0),
+            "asset_count": asset_count,
+            "text_only_count": max(0, rec_count - asset_count),
             "audio_bytes": audio_bytes,
             "tts_cache_bytes_est": tts_est_bytes,
             "total_bytes": audio_bytes + tts_est_bytes,
             "quota_bytes": quota_bytes,
             "percent_used": round(min(100.0, ((audio_bytes + tts_est_bytes) / quota_bytes) * 100.0), 1) if quota_bytes else 0.0,
-            "active_grants": int((active_grants or {}).get("cnt") or 0),
-            "pending_deletion_jobs": int((pending_jobs or {}).get("cnt") or 0),
+            "active_grants": int(row.get("active_grants") or 0),
+            "pending_deletion_jobs": int(row.get("pending_jobs") or 0),
             "encryption_note": "BolPotli does not claim end-to-end encryption. Data is protected by local filesystem / HTTPS + RLS + private buckets.",
             "guest_warning": "Clearing browser data permanently removes IndexedDB guest recordings.",
         }
@@ -1310,6 +1674,7 @@ class BolPotliService:
             WHERE m.owner_id = ? AND g.revoked_at IS NULL AND m.deleted_at IS NULL
             ORDER BY g.created_at DESC""",
             (owner_id,),
+            owner_id=owner_id,
         )
 
     def revoke_all_grants(self, owner_id: str = "local") -> dict[str, Any]:
@@ -1318,25 +1683,35 @@ class BolPotliService:
             """UPDATE grants SET revoked_at = ?
             WHERE revoked_at IS NULL AND memory_id IN (SELECT id FROM memories WHERE owner_id = ?)""",
             (ts, owner_id),
+            owner_id=owner_id,
         )
         self._audit("revoke_all_grants", "ok", None, owner_id)
         return {"revoked_count": cur.rowcount or 0}
 
     def clear_ai_caches(self, owner_id: str = "local") -> dict[str, Any]:
-        c1 = self.db.execute(
-            "DELETE FROM ai_cache WHERE memory_id IS NULL OR memory_id IN (SELECT id FROM memories WHERE owner_id = ?)",
-            (owner_id,),
-        ).rowcount or 0
-        c2 = self.db.execute("DELETE FROM stt_cache WHERE owner_id = ?", (owner_id,)).rowcount or 0
-        c3 = self.db.execute("DELETE FROM tts_cache WHERE owner_id = ?", (owner_id,)).rowcount or 0
-        self._audit("clear_ai_caches", "ok", None, owner_id)
+        with self.db.session(owner_id=owner_id):
+            if self._is_postgres:
+                c1 = self.db.execute(
+                    "DELETE FROM ai_cache WHERE owner_id = ?",
+                    (owner_id,),
+                    owner_id=owner_id,
+                ).rowcount or 0
+            else:
+                c1 = self.db.execute(
+                    "DELETE FROM ai_cache WHERE memory_id IS NULL OR memory_id IN (SELECT id FROM memories WHERE owner_id = ?)",
+                    (owner_id,),
+                    owner_id=owner_id,
+                ).rowcount or 0
+            c2 = self.db.execute("DELETE FROM stt_cache WHERE owner_id = ?", (owner_id,), owner_id=owner_id).rowcount or 0
+            c3 = self.db.execute("DELETE FROM tts_cache WHERE owner_id = ?", (owner_id,), owner_id=owner_id).rowcount or 0
+            self._audit("clear_ai_caches", "ok", None, owner_id)
         return {"cleared": True, "ai_cache_removed": c1, "stt_cache_removed": c2, "tts_cache_removed": c3}
 
     def export_memory(self, memory_id: str, owner_id: str = "local", *, include_audio: bool = False) -> dict[str, Any]:
         mem = self.get_memory(memory_id, owner_id=owner_id)
         if include_audio:
             assets_with_audio = []
-            for a in self.db.query_all("SELECT id, object_key, mime_type, checksum, byte_size FROM assets WHERE memory_id = ?", (memory_id,)):
+            for a in self.db.query_all("SELECT id, object_key, mime_type, checksum, byte_size FROM assets WHERE memory_id = ?", (memory_id,), owner_id=owner_id):
                 entry = dict(a)
                 try:
                     entry["audio_base64"] = base64.b64encode(self.blobs.get(a["object_key"])).decode("ascii")
@@ -1352,7 +1727,7 @@ class BolPotliService:
 
     def export_archive(self, owner_id: str = "local", *, include_audio: bool = True) -> dict[str, Any]:
         rows = self.db.query_all(
-            "SELECT id FROM memories WHERE owner_id = ? AND is_sample = 0 AND deleted_at IS NULL ORDER BY created_at ASC",
+            "SELECT id FROM memories WHERE owner_id = ? AND is_sample = FALSE AND deleted_at IS NULL ORDER BY created_at ASC",
             (owner_id,),
         )
         items = [self.export_memory(r["id"], owner_id=owner_id, include_audio=include_audio)["memory"] for r in rows]
@@ -1365,11 +1740,12 @@ class BolPotliService:
             "memories": items,
         }
 
-    def _is_object_key_referenced(self, object_key: str, excluding_memory_id: str) -> bool:
+    def _is_object_key_referenced(self, object_key: str, excluding_memory_id: str, owner_id: str = "local") -> bool:
         row = self.db.query_one(
             """SELECT COUNT(*) AS cnt FROM assets a JOIN memories m ON a.memory_id = m.id
             WHERE a.object_key = ? AND a.memory_id != ? AND m.deleted_at IS NULL""",
             (object_key, excluding_memory_id),
+            owner_id=owner_id,
         )
         return int((row or {}).get("cnt") or 0) > 0
 
@@ -1380,48 +1756,85 @@ class BolPotliService:
         *,
         delete_linked_followups: bool = False,
     ) -> dict[str, Any]:
-        row = self._require_memory(memory_id, owner_id)
-        if row["is_sample"]:
-            raise ServiceError(400, "sample_protected", "Built-in demo samples cannot be deleted.")
         ts = now_ms()
-        linked_fu_mems = self.db.query_all(
-            "SELECT answer_memory_id FROM followups WHERE memory_id = ? AND answer_memory_id IS NOT NULL",
-            (memory_id,),
-        )
-        assets = self.db.query_all("SELECT id, object_key, bucket FROM assets WHERE memory_id = ?", (memory_id,))
-        self.db.execute("UPDATE memories SET deleted_at=?, updated_at=? WHERE id=?", (ts, ts, memory_id))
-        self.db.execute("UPDATE grants SET revoked_at=? WHERE memory_id=? AND revoked_at IS NULL", (ts, memory_id))
-        self.db.execute("DELETE FROM derivatives WHERE memory_id=?", (memory_id,))
-        self.db.execute("DELETE FROM transcripts WHERE memory_id=?", (memory_id,))
-        self.db.execute("DELETE FROM followups WHERE memory_id=?", (memory_id,))
-        self.db.execute("DELETE FROM ai_cache WHERE memory_id=?", (memory_id,))
-        self.db.execute("DELETE FROM stt_cache WHERE memory_id=?", (memory_id,))
-        self.db.execute("DELETE FROM translations WHERE memory_id=?", (memory_id,))
-        self.db.execute("DELETE FROM tts_cache WHERE memory_id=?", (memory_id,))
-        self.db.execute("DELETE FROM search_index WHERE memory_id=?", (memory_id,))
-
-        purged = 0
-        retained_shared = 0
-        pending_jobs: list[str] = []
-        for a in assets:
-            key = a["object_key"]
-            bkt = a.get("bucket") or "bolpotli-originals"
-            if self._is_object_key_referenced(key, memory_id):
-                retained_shared += 1
-                continue
-            try:
-                self.blobs.delete(key)
-                purged += 1
-            except Exception as e:
+        # Phase 1: Single atomic transactional outbox commit — logical deletion + cache/share
+        # cleanup + durable deletion_jobs rows are persisted BEFORE any external storage call.
+        # Eliminates the crash window between DB commit and external storage deletion.
+        with self.db.session(owner_id=owner_id):
+            row = self._require_memory(memory_id, owner_id)
+            if row["is_sample"]:
+                raise ServiceError(400, "sample_protected", "Built-in demo samples cannot be deleted.")
+            linked_fu_mems = self.db.query_all(
+                "SELECT answer_memory_id FROM followups WHERE memory_id = ? AND answer_memory_id IS NOT NULL",
+                (memory_id,),
+                owner_id=owner_id,
+            )
+            assets = self.db.query_all(
+                "SELECT id, object_key, bucket FROM assets WHERE memory_id = ?",
+                (memory_id,),
+                owner_id=owner_id,
+            )
+            self.db.execute("UPDATE memories SET deleted_at=?, updated_at=? WHERE id=?", (ts, ts, memory_id), owner_id=owner_id)
+            self.db.execute("UPDATE grants SET revoked_at=? WHERE memory_id=? AND revoked_at IS NULL", (ts, memory_id), owner_id=owner_id)
+            self.db.execute("DELETE FROM derivatives WHERE memory_id=?", (memory_id,), owner_id=owner_id)
+            self.db.execute("DELETE FROM transcripts WHERE memory_id=?", (memory_id,), owner_id=owner_id)
+            self.db.execute("DELETE FROM followups WHERE memory_id=?", (memory_id,), owner_id=owner_id)
+            self.db.execute("DELETE FROM ai_cache WHERE memory_id=?", (memory_id,), owner_id=owner_id)
+            self.db.execute("DELETE FROM stt_cache WHERE memory_id=?", (memory_id,), owner_id=owner_id)
+            self.db.execute("DELETE FROM translations WHERE memory_id=?", (memory_id,), owner_id=owner_id)
+            self.db.execute("DELETE FROM tts_cache WHERE memory_id=?", (memory_id,), owner_id=owner_id)
+            self.db.execute("DELETE FROM search_index WHERE memory_id=?", (memory_id,), owner_id=owner_id)
+            queued_jobs: list[tuple[str, str, str]] = []
+            retained_shared = 0
+            for a in assets:
+                key = a["object_key"]
+                bkt = a.get("bucket") or "bolpotli-originals"
+                if self._is_object_key_referenced(key, memory_id, owner_id=owner_id):
+                    retained_shared += 1
+                    continue
                 jid = _new_id("del")
                 self.db.execute(
                     """INSERT INTO deletion_jobs
-                    (id, owner_id, memory_id, object_key, bucket, status, attempts, last_error, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, 'pending', 1, ?, ?, ?)""",
-                    (jid, owner_id, memory_id, key, bkt, str(e)[:240], ts, ts),
+                    (id, owner_id, memory_id, object_key, bucket, status, attempts, next_retry_at, last_error, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, 'pending', 0, ?, '', ?, ?)""",
+                    (jid, owner_id, memory_id, key, bkt, ts, ts, ts),
+                    owner_id=owner_id,
                 )
-                pending_jobs.append(jid)
+                queued_jobs.append((jid, key, bkt))
+            self._audit("delete_memory", "pending_cleanup" if queued_jobs else "deleted", memory_id, owner_id)
 
+        # Phase 2: Attempt external storage deletion OUTSIDE any open DB transaction.
+        purged = 0
+        completed_ids: list[str] = []
+        failed_jobs: list[tuple[str, str]] = []
+        for jid, key, bkt in queued_jobs:
+            try:
+                self.blobs.delete(key)
+                purged += 1
+                completed_ids.append(jid)
+            except Exception as e:
+                failed_jobs.append((jid, str(e)[:240]))
+
+        # Phase 3: Mark completed/failed jobs in one short session.
+        # If the process crashes before Phase 3 finishes, the pending jobs from Phase 1
+        # remain durable and the background worker safely retries idempotent storage deletes.
+        if completed_ids or failed_jobs:
+            done_ts = now_ms()
+            with self.db.session(owner_id=owner_id):
+                for jid in completed_ids:
+                    self.db.execute(
+                        "UPDATE deletion_jobs SET status='completed', attempts=1, last_error='', updated_at=? WHERE id=?",
+                        (done_ts, jid),
+                        owner_id=owner_id,
+                    )
+                for jid, err_msg in failed_jobs:
+                    self.db.execute(
+                        "UPDATE deletion_jobs SET status='pending', attempts=1, next_retry_at=?, last_error=?, updated_at=? WHERE id=?",
+                        (done_ts, err_msg, done_ts, jid),
+                        owner_id=owner_id,
+                    )
+
+        pending_ids = [jid for jid, _ in failed_jobs]
         deleted_followups = 0
         if delete_linked_followups:
             for fu in linked_fu_mems:
@@ -1433,24 +1846,70 @@ class BolPotliService:
                     except ServiceError:
                         pass
 
-        status = "pending_cleanup" if pending_jobs else "deleted"
-        self._audit("delete_memory", status, memory_id, owner_id)
+        status = "pending_cleanup" if pending_ids else "deleted"
         return {
             "id": memory_id,
-            "deleted": not pending_jobs,
+            "deleted": not pending_ids,
             "status": status,
             "assets_purged": purged,
             "assets_retained_shared": retained_shared,
-            "pending_deletion_jobs": pending_jobs,
+            "pending_deletion_jobs": pending_ids,
             "linked_followups_deleted": deleted_followups,
         }
 
     def retry_deletion_jobs(self, owner_id: str | None = "local", *, force: bool = False) -> dict[str, Any]:
         """Retry pending deletion jobs with bounded exponential backoff.
 
-        If owner_id is None, processes due jobs across all owners (background worker).
+        In PostgreSQL cloud mode, MUST use the dedicated restricted worker_db
+        (BOLPOTLI_WORKER_DATABASE_URL) invoking SECURITY DEFINER worker functions.
+        Never reuses the ordinary application connection.
         """
         ts = now_ms()
+        if self._is_postgres:
+            if self.worker_db is None:
+                raise RuntimeError(
+                    "PostgreSQL deletion worker requires a dedicated BOLPOTLI_WORKER_DATABASE_URL connection."
+                )
+            jobs = self.worker_db.query_all(
+                "SELECT id, owner_id_snapshot, bucket, object_key, attempts, max_attempts, claim_token, lease_expires_at "
+                "FROM public.bolpotli_claim_due_deletion_jobs(?, ?, ?)",
+                (ts, 25, 60_000),
+            )
+            completed = 0
+            remaining = 0
+            failed_permanent = 0
+            for j in jobs:
+                claim_tok = j.get("claim_token") or ""
+                try:
+                    self.blobs.delete(j["object_key"], bucket=j.get("bucket") or "bolpotli-originals")
+                    self.worker_db.query_one(
+                        "SELECT public.bolpotli_mark_deletion_job(?, ?, 'completed', ?, ?, '', ?)",
+                        (j["id"], claim_tok, int(j.get("attempts") or 0) + 1, 0, ts),
+                    )
+                    completed += 1
+                except Exception as e:
+                    new_attempts = int(j.get("attempts") or 0) + 1
+                    max_att = int(j.get("max_attempts") or 8)
+                    if new_attempts >= max_att:
+                        self.worker_db.query_one(
+                            "SELECT public.bolpotli_mark_deletion_job(?, ?, 'failed_permanent', ?, ?, ?, ?)",
+                            (j["id"], claim_tok, new_attempts, 0, str(e)[:240], ts),
+                        )
+                        failed_permanent += 1
+                    else:
+                        delay_ms = min(300_000, 1000 * (2 ** new_attempts))
+                        self.worker_db.query_one(
+                            "SELECT public.bolpotli_mark_deletion_job(?, ?, 'pending', ?, ?, ?, ?)",
+                            (j["id"], claim_tok, new_attempts, ts + delay_ms, str(e)[:240], ts),
+                        )
+                        remaining += 1
+            return {
+                "retried": len(jobs),
+                "completed": completed,
+                "remaining_pending": remaining,
+                "failed_permanent": failed_permanent,
+            }
+
         if owner_id is None:
             if force:
                 jobs = self.db.query_all("SELECT * FROM deletion_jobs WHERE status = 'pending' ORDER BY created_at ASC")
@@ -1523,22 +1982,95 @@ class BolPotliService:
     def delete_all_recordings(self, owner_id: str = "local", *, confirm_text: str = "") -> dict[str, Any]:
         if confirm_text.strip().upper() != "DELETE ALL":
             raise ServiceError(400, "confirmation_required", "Type 'DELETE ALL' to confirm deleting all personal recordings.")
-        rows = self.db.query_all(
-            "SELECT id FROM memories WHERE owner_id = ? AND is_sample = 0 AND deleted_at IS NULL",
-            (owner_id,),
-        )
-        deleted_count = 0
-        pending_count = 0
-        for r in rows:
-            res = self.delete_memory(r["id"], owner_id=owner_id, delete_linked_followups=False)
-            if res["status"] == "pending_cleanup":
-                pending_count += 1
-            else:
-                deleted_count += 1
+        ts = now_ms()
+        # Phase 1: Single bulk atomic transaction for ALL eligible owner memories
+        # (eliminates per-memory transaction multiplication and guarantees crash-safe outbox jobs).
+        with self.db.session(owner_id=owner_id):
+            rows = self.db.query_all(
+                "SELECT id FROM memories WHERE owner_id = ? AND is_sample = FALSE AND deleted_at IS NULL",
+                (owner_id,),
+                owner_id=owner_id,
+            )
+            mem_ids = [r["id"] for r in rows]
+            queued_jobs: list[tuple[str, str, str, str]] = []  # (job_id, memory_id, object_key, bucket)
+            if mem_ids:
+                placeholders = ", ".join("?" for _ in mem_ids)
+                mp = tuple(mem_ids)
+                assets = self.db.query_all(
+                    f"SELECT memory_id, object_key, bucket FROM assets WHERE memory_id IN ({placeholders})",
+                    mp,
+                    owner_id=owner_id,
+                )
+                self.db.execute(
+                    f"UPDATE memories SET deleted_at=?, updated_at=? WHERE owner_id=? AND id IN ({placeholders})",
+                    (ts, ts, owner_id) + mp,
+                    owner_id=owner_id,
+                )
+                self.db.execute(
+                    f"UPDATE grants SET revoked_at=? WHERE revoked_at IS NULL AND memory_id IN ({placeholders})",
+                    (ts,) + mp,
+                    owner_id=owner_id,
+                )
+                for tbl in ("derivatives", "transcripts", "followups", "ai_cache", "stt_cache", "translations", "tts_cache", "search_index"):
+                    self.db.execute(f"DELETE FROM {tbl} WHERE memory_id IN ({placeholders})", mp, owner_id=owner_id)
+                seen_keys: set[str] = set()
+                for a in assets:
+                    key = a["object_key"]
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    bkt = a.get("bucket") or "bolpotli-originals"
+                    jid = _new_id("del")
+                    self.db.execute(
+                        """INSERT INTO deletion_jobs
+                        (id, owner_id, memory_id, object_key, bucket, status, attempts, next_retry_at, last_error, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, 'pending', 0, ?, '', ?, ?)""",
+                        (jid, owner_id, a["memory_id"], key, bkt, ts, ts, ts),
+                        owner_id=owner_id,
+                    )
+                    queued_jobs.append((jid, a["memory_id"], key, bkt))
+                self._audit("delete_all_recordings", "pending_cleanup" if queued_jobs else "deleted", None, owner_id)
+
+        # Phase 2: Delete storage objects OUTSIDE any open DB transaction.
+        completed_ids: list[str] = []
+        failed_jobs: list[tuple[str, str, str]] = []  # (job_id, memory_id, err)
+        for jid, mid, key, bkt in queued_jobs:
+            try:
+                self.blobs.delete(key)
+                completed_ids.append(jid)
+            except Exception as e:
+                failed_jobs.append((jid, mid, str(e)[:240]))
+
+        # Phase 3: Single short transaction to mark completed/failed jobs and verify remaining_count.
+        failed_mem_ids = {mid for _, mid, _ in failed_jobs}
+        with self.db.session(owner_id=owner_id):
+            if completed_ids or failed_jobs:
+                done_ts = now_ms()
+                for jid in completed_ids:
+                    self.db.execute(
+                        "UPDATE deletion_jobs SET status='completed', attempts=1, last_error='', updated_at=? WHERE id=?",
+                        (done_ts, jid),
+                        owner_id=owner_id,
+                    )
+                for jid, _mid, err_msg in failed_jobs:
+                    self.db.execute(
+                        "UPDATE deletion_jobs SET status='pending', attempts=1, next_retry_at=?, last_error=?, updated_at=? WHERE id=?",
+                        (done_ts, err_msg, done_ts, jid),
+                        owner_id=owner_id,
+                    )
+            rem_row = self.db.query_one(
+                "SELECT COUNT(*) AS cnt FROM memories WHERE owner_id = ? AND is_sample = FALSE AND deleted_at IS NULL",
+                (owner_id,),
+                owner_id=owner_id,
+            )
+        remaining_count = int((rem_row or {}).get("cnt") or 0)
+        pending_count = len(failed_mem_ids)
+        deleted_count = max(0, len(mem_ids) - pending_count)
         return {
             "status": "pending_cleanup" if pending_count else "deleted",
             "deleted_count": deleted_count,
             "pending_cleanup_count": pending_count,
+            "remaining_count": remaining_count,
         }
 
     def delete_account(
@@ -1595,7 +2127,7 @@ class BolPotliService:
                 "Cloud storage is not configured. Your local recordings remain safely on this device.",
             )
         rows = self.db.query_all(
-            "SELECT id FROM memories WHERE owner_id = 'local' AND is_sample = 0 AND deleted_at IS NULL",
+            "SELECT id FROM memories WHERE owner_id = 'local' AND is_sample = FALSE AND deleted_at IS NULL",
         )
         uploaded = 0
         for r in rows:

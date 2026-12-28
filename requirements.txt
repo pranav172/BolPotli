@@ -1,0 +1,2 @@
+# Root dependency manifest for Python hosting platforms (e.g. Render)
+-r requirements-cloud.txt

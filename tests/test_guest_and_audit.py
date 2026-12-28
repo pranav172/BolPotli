@@ -201,6 +201,45 @@ class TestGuestIndexedDBE2E(unittest.TestCase):
             self.assertNotIn("Guest jeera tadka", page.inner_text("body"))
             browser.close()
 
+    def test_api_fetch_attaches_bearer_token_and_skips_expired(self):
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            ctx = browser.new_context()
+            page = ctx.new_page()
+            seen_auth: dict[str, str | None] = {}
+
+            def _capture(req):
+                if req.url.endswith("/transcribe") or req.url.endswith("/v1/memories"):
+                    seen_auth[req.url.split("/")[-1]] = req.headers.get("authorization")
+
+            page.on("request", _capture)
+            page.goto(self.base_url, wait_until="networkidle")
+            # Valid unexpired token -> MUST attach Bearer header
+            page.evaluate("""async () => {
+                localStorage.setItem('bolpotli_auth_session', JSON.stringify({
+                    access_token: 'tok_valid_abc',
+                    expires_at: Date.now() + 60000,
+                    user: { email: 'u@example.test' }
+                }));
+                await apiFetch('/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-BolPotli': '1' }, body: new Blob(['RIFF']) });
+                await apiFetch('/v1/memories', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BolPotli': '1' }, body: JSON.stringify({ title: 'Test' }) });
+            }""")
+            self.assertEqual(seen_auth.get("transcribe"), "Bearer tok_valid_abc")
+            self.assertEqual(seen_auth.get("memories"), "Bearer tok_valid_abc")
+
+            # Expired token -> MUST NOT attach Authorization header
+            seen_auth.clear()
+            page.evaluate("""async () => {
+                localStorage.setItem('bolpotli_auth_session', JSON.stringify({
+                    access_token: 'tok_expired_xyz',
+                    expires_at: Date.now() - 5000,
+                    user: { email: 'u@example.test' }
+                }));
+                await apiFetch('/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-BolPotli': '1' }, body: new Blob(['RIFF']) });
+            }""")
+            self.assertIsNone(seen_auth.get("transcribe"))
+            browser.close()
+
 
 if __name__ == "__main__":
     unittest.main()

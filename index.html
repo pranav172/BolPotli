@@ -6,33 +6,44 @@
 <title>BolPotli · बोलपोटली</title>
 <style>
 :root{
-  --paper:#FAF9F6;
+  --paper:#FAF8F2;
   --surface:#FFFFFF;
-  --ink:#22231F;
-  --muted:#60625B;
-  --accent:#AB3F1D;
+  --secondary:#F0EEE6;
+  --ink:#242520;
+  --muted:#676861;
+  --accent:#AD4020;
+  --accent-hover:#923518;
   --on-accent:#FFFFFF;
-  --selected:#F8EAE1;
-  --followup:#EFEFE8;
-  --divider:#E4E3DC;
-  --wave:#C8C9C0;
+  --selected:#F5E7DD;
+  --followup:#F0EEE6;
+  --divider:#E4E1D6;
+  --wave:#C8C6BC;
   --focus:#00685E;
   --danger:#93232C;
   --radius:12px;
+  --radius-panel:16px;
+  --page-max:1680px;
+  --page-padding:clamp(20px,3vw,56px);
+  --section-gap:32px;
+  --content-gap:24px;
+  --control-gap:12px;
+  --header-height:72px;
   --font-serif:Georgia,"Times New Roman",serif;
   --font-sans:system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari","Nirmala UI",sans-serif;
 }
 :root[data-theme="dark"]{
   --paper:#171816;
   --surface:#222320;
-  --ink:#F6F4EE;
-  --muted:#BDBFB6;
-  --accent:#FFAA86;
-  --on-accent:#29150E;
-  --selected:#412B21;
-  --followup:#242620;
-  --divider:#393B35;
-  --wave:#73776D;
+  --secondary:#2A2B27;
+  --ink:#F5F1E8;
+  --muted:#B8B8AE;
+  --accent:#F5A27F;
+  --accent-hover:#F7B496;
+  --on-accent:#351C12;
+  --selected:#3B2820;
+  --followup:#2A2B27;
+  --divider:#393A35;
+  --wave:#73746B;
   --focus:#82E2D3;
   --danger:#FFB9B9;
 }
@@ -65,43 +76,51 @@ button,input,select,textarea{font:inherit;color:inherit}
   background:var(--paper);
 }
 
-/* Header */
+/* Balanced 3-zone Desktop Header: Logo | Centered Primary Nav | Tools */
 .app-header{
   flex-shrink:0;
   border-bottom:1px solid var(--divider);
   background:var(--paper);
 }
 .header-inner{
-  max-width:1280px;margin:0 auto;
-  padding:12px 24px;
-  display:flex;align-items:center;gap:12px;
+  max-width:var(--page-max);margin:0 auto;
+  min-height:var(--header-height);
+  padding:10px var(--page-padding);
+  display:grid;
+  grid-template-columns:1fr auto 1fr;
+  align-items:center;
+  gap:var(--control-gap);
 }
 .brand{
+  justify-self:start;
   display:inline-flex;align-items:center;gap:8px;
   background:transparent;border:none;padding:0;cursor:pointer;
   color:var(--ink);min-height:48px;flex-shrink:0;
 }
 .brand svg{width:28px;height:32px;flex-shrink:0}
-.brand-name{font-size:1.3rem;font-weight:700;letter-spacing:-0.5px;line-height:1}
+.brand-name{font-size:1.3rem;font-weight:700;letter-spacing:-0.4px;line-height:1}
 .brand-hi{font-size:14px;color:var(--muted)}
 
-/* Desktop top navigation */
+/* Centered desktop top navigation */
 .desktop-nav{
-  display:flex;align-items:center;gap:6px;margin-left:16px;
+  justify-self:center;
+  display:flex;align-items:center;gap:8px;
 }
 .nav-pill{
-  min-height:48px;padding:0 16px;border-radius:10px;border:none;
+  min-height:48px;padding:0 18px;border-radius:var(--radius);border:1px solid transparent;
   background:transparent;color:var(--muted);font-size:16px;font-weight:500;
   cursor:pointer;display:inline-flex;align-items:center;gap:8px;
+  transition:background-color 150ms ease,color 150ms ease,border-color 150ms ease;
 }
-.nav-pill:hover{background:var(--followup);color:var(--ink)}
-.nav-pill[aria-current="page"]{color:var(--ink);background:var(--selected);font-weight:600}
+.nav-pill:hover{background:var(--secondary);color:var(--ink)}
+.nav-pill[aria-current="page"]{color:var(--ink);background:var(--selected);font-weight:600;border-color:var(--divider)}
+.nav-pill-ask{border-color:var(--divider);color:var(--ink)}
 .nav-pill-record{
   background:var(--accent);color:var(--on-accent);font-weight:600;
 }
-.nav-pill-record:hover{opacity:0.92;background:var(--accent);color:var(--on-accent)}
+.nav-pill-record:hover{background:var(--accent-hover);color:var(--on-accent)}
 
-.header-tools{margin-left:auto;display:flex;align-items:center;gap:4px}
+.header-tools{justify-self:end;display:flex;align-items:center;gap:4px}
 .icon-btn{
   width:48px;height:48px;min-width:48px;
   border:none;border-radius:10px;background:transparent;color:var(--ink);
@@ -125,11 +144,47 @@ button,input,select,textarea{font:inherit;color:inherit}
   -webkit-overflow-scrolling:touch;
 }
 .page-wrap{
-  max-width:960px;margin:0 auto;
-  padding:28px 24px 40px;
-  display:flex;flex-direction:column;gap:20px;
+  max-width:1160px;margin:0 auto;
+  padding:var(--section-gap) var(--page-padding) 40px;
+  display:flex;flex-direction:column;gap:var(--content-gap);
 }
-.page-wrap.narrow{max-width:640px}
+.page-wrap.narrow{max-width:760px}
+.page-wrap.wide{max-width:var(--page-max)}
+.review-grid{
+  display:grid;grid-template-columns:1fr;gap:var(--content-gap);align-items:start;
+}
+.review-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.settings-grid{
+  display:grid;grid-template-columns:1fr;gap:var(--content-gap);align-items:start;
+}
+.settings-nav{
+  display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;
+}
+.settings-nav-btn{
+  min-height:44px;padding:0 14px;border-radius:10px;border:none;
+  background:transparent;color:var(--muted);font-size:15px;font-weight:500;
+  cursor:pointer;white-space:nowrap;text-align:left;
+}
+.settings-nav-btn:hover,.settings-nav-btn[aria-current="true"]{
+  background:var(--selected);color:var(--ink);font-weight:600;
+}
+.settings-main{display:flex;flex-direction:column;gap:20px;min-width:0}
+.fu-answered-box{
+  background:var(--surface);border:1px solid var(--divider);border-radius:12px;
+  padding:14px;display:flex;flex-direction:column;gap:8px;
+}
+.answer-count-pill{
+  display:inline-flex;align-items:center;font-size:13px;font-weight:600;
+  color:var(--accent);background:var(--selected);padding:2px 8px;border-radius:999px;
+  margin-left:6px;
+}
+@media(min-width:1100px){
+  .review-grid{grid-template-columns:minmax(0,1.15fr) minmax(320px,0.85fr)}
+  .settings-grid{grid-template-columns:220px minmax(0,1fr)}
+  .settings-nav{flex-direction:column;position:sticky;top:24px;overflow-x:visible}
+  #view-record{max-width:1160px}
+  #view-settings{max-width:1160px}
+}
 
 /* Headings & text */
 .page-title{
@@ -360,10 +415,68 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
 }
 
 @media(max-width:767px){
+  .header-inner{grid-template-columns:1fr auto;padding:10px 16px}
   .desktop-nav{display:none}
-  .header-inner{padding:10px 16px}
   .page-wrap{padding:20px 16px 32px}
   body:not([data-recording="true"]) .bottom-nav{display:block}
+}
+.skel-row{
+  height:68px;border-radius:var(--radius);
+  background:linear-gradient(90deg,var(--secondary) 25%,var(--divider) 50%,var(--secondary) 75%);
+  background-size:200% 100%;
+  animation:bp-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes bp-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.mem-row[aria-current="true"]{background:var(--selected);border-color:transparent;box-shadow:inset 3px 0 0 var(--accent)}
+.mem-doc-icon{
+  width:48px;height:48px;min-width:48px;border-radius:12px;
+  background:var(--secondary);color:var(--muted);
+  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.mem-ask-bar{
+  display:flex;gap:10px;align-items:center;
+  padding-top:16px;border-top:1px solid var(--divider);
+}
+.mem-ask-bar .search-input{flex:1;min-width:0}
+.ask-suggestions{display:flex;flex-direction:column;gap:8px}
+.ask-sugg-btn{
+  min-height:48px;padding:10px 14px;border-radius:var(--radius);
+  border:1px solid var(--divider);background:var(--surface);color:var(--ink);
+  text-align:left;font-size:15px;cursor:pointer;
+  transition:background-color 150ms ease,border-color 150ms ease;
+}
+.ask-sugg-btn:hover{background:var(--selected);border-color:var(--accent)}
+.desktop-workspace-hint{
+  display:none;
+}
+@media(min-width:1100px){
+  body[data-view="library"] .library-split,
+  body[data-view="detail"] .library-split{
+    max-width:var(--page-max);margin:0 auto;
+    padding:var(--section-gap) var(--page-padding) 40px;
+    display:grid;
+    grid-template-columns:clamp(300px,25vw,380px) minmax(0,1fr);
+    gap:40px;align-items:start;
+  }
+  body[data-view="library"] #view-library,
+  body[data-view="detail"] #view-library{
+    display:flex!important;
+    max-width:none;margin:0;padding:0;
+    position:sticky;top:var(--section-gap);
+  }
+  body[data-view="detail"] #view-detail{
+    max-width:860px;margin:0;padding:0;
+  }
+  body[data-view="detail"] #detail-back-btn{display:none}
+  .desktop-workspace-hint{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;gap:10px;min-height:360px;padding:40px;
+    border-radius:var(--radius-panel);background:var(--secondary);color:var(--muted);
+  }
+  #view-detail[hidden] ~ .desktop-workspace-hint{display:flex}
+  #view-detail:not([hidden]) ~ .desktop-workspace-hint{display:none}
+  body:not([data-view="library"]):not([data-view="detail"]) .desktop-workspace-hint{display:none!important}
+  body:not([data-view="library"]):not([data-view="detail"]) .library-split{display:block;padding:0}
 }
 @media(max-width:370px){
   .brand-hi{display:none}
@@ -393,8 +506,14 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
       </button>
 
       <nav class="desktop-nav" aria-label="Primary navigation">
-        <button type="button" class="nav-pill" id="dnav-library" aria-current="page">Library</button>
-        <button type="button" class="nav-pill" id="dnav-ask">Ask</button>
+        <button type="button" class="nav-pill" id="dnav-library" aria-current="page">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span>Library</span>
+        </button>
+        <button type="button" class="nav-pill nav-pill-ask" id="dnav-ask">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Ask</span>
+        </button>
         <button type="button" class="nav-pill nav-pill-record" id="dnav-record">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
           <span>Record</span>
@@ -416,7 +535,8 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
   <main id="app-scroll" class="app-scroll" tabindex="-1">
     <div id="status" role="status" aria-live="polite" aria-atomic="true" class="sr-only">BolPotli ready.</div>
 
-    <!-- DESTINATION 1: LIBRARY HOME -->
+    <!-- DESTINATION 1: LIBRARY HOME (desktop master-detail shell) -->
+    <div class="library-split">
     <section id="view-library" class="page-wrap" aria-labelledby="lib-heading">
       <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <h1 id="lib-heading" class="page-title">Your memories</h1>
@@ -503,73 +623,82 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
       </div>
 
       <!-- Review state -->
-      <div id="rec-review" hidden style="display:flex;flex-direction:column;gap:16px">
-        <div class="audio-row">
-          <button type="button" class="play-disc" id="rev-play-btn" aria-label="Play recorded clip"></button>
-          <div class="wave-col">
-            <svg id="rev-wave-svg" class="wave-svg" viewBox="0 0 270 52" preserveAspectRatio="none" aria-hidden="true"></svg>
-            <div class="wave-times">
-              <span class="wave-elapsed" id="rev-elapsed">0:00</span>
-              <span class="wave-total" id="rev-total">0:00</span>
+      <div id="rec-review" hidden>
+        <div class="review-grid">
+          <div class="review-col">
+            <div class="audio-row">
+              <button type="button" class="play-disc" id="rev-play-btn" aria-label="Play recorded clip"></button>
+              <div class="wave-col">
+                <svg id="rev-wave-svg" class="wave-svg" viewBox="0 0 270 52" preserveAspectRatio="none" aria-hidden="true"></svg>
+                <div class="wave-times">
+                  <span class="wave-elapsed" id="rev-elapsed">0:00</span>
+                  <span class="wave-total" id="rev-total">0:00</span>
+                </div>
+              </div>
+              <audio id="review-audio" class="sr-only"></audio>
+            </div>
+
+            <div class="control-strip">
+              <span>Volume</span>
+              <button type="button" class="seg-btn rev-gain" data-gain="1" aria-pressed="true">Original</button>
+              <button type="button" class="seg-btn rev-gain" data-gain="2" aria-pressed="false">+6 dB</button>
+              <button type="button" class="seg-btn rev-gain" data-gain="4" aria-pressed="false">+12 dB</button>
+            </div>
+
+            <div id="rev-text-wrap" class="field-group" hidden>
+              <label for="text" class="field-label">Transcript</label>
+              <textarea id="text" class="text-input" dir="auto"></textarea>
             </div>
           </div>
-          <audio id="review-audio" class="sr-only"></audio>
-        </div>
 
-        <div class="control-strip">
-          <span>Volume</span>
-          <button type="button" class="seg-btn rev-gain" data-gain="1" aria-pressed="true">Original</button>
-          <button type="button" class="seg-btn rev-gain" data-gain="2" aria-pressed="false">+6 dB</button>
-          <button type="button" class="seg-btn rev-gain" data-gain="4" aria-pressed="false">+12 dB</button>
-        </div>
+          <div class="review-col">
+            <div class="field-group">
+              <label for="rev-title" class="field-label">Recording title</label>
+              <input type="text" id="rev-title" class="text-input" placeholder="e.g. Maa's tadka">
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div class="field-group">
+                <label for="rev-speaker" class="field-label">Speaker</label>
+                <input type="text" id="rev-speaker" class="text-input" placeholder="e.g. Maa">
+              </div>
+              <div class="field-group">
+                <label for="rev-kind" class="field-label">Memory type</label>
+                <select id="rev-kind" class="text-input">
+                  <option value="recipe">Recipe</option>
+                  <option value="story">Story</option>
+                  <option value="skill">Skill</option>
+                  <option value="message">Message</option>
+                  <option value="plain" selected>Plain note</option>
+                </select>
+              </div>
+            </div>
 
-        <div class="field-group">
-          <label for="rev-title" class="field-label">Recording title</label>
-          <input type="text" id="rev-title" class="text-input" placeholder="e.g. Maa's tadka">
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-          <div class="field-group">
-            <label for="rev-speaker" class="field-label">Speaker</label>
-            <input type="text" id="rev-speaker" class="text-input" placeholder="e.g. Maa">
+            <label class="check-line">
+              <input type="checkbox" id="sarvam-consent">
+              <span>Send this clip to Sarvam for transcription</span>
+            </label>
+
+            <div id="rev-save-feedback" class="inline-banner" role="status" aria-live="polite" hidden></div>
+
+            <div style="display:flex;gap:12px;flex-wrap:wrap">
+              <button type="button" class="btn-primary" id="rev-save-btn">Save memory</button>
+              <button type="button" class="btn-outline" id="rev-transcribe-btn" disabled>Transcribe with Saaras</button>
+              <button type="button" class="btn-outline" id="rev-download-btn">Download original</button>
+              <button type="button" class="btn-outline" id="rev-cancel-btn">Discard</button>
+            </div>
           </div>
-          <div class="field-group">
-            <label for="rev-kind" class="field-label">Memory type</label>
-            <select id="rev-kind" class="text-input">
-              <option value="recipe">Recipe</option>
-              <option value="story">Story</option>
-              <option value="skill">Skill</option>
-              <option value="message">Message</option>
-              <option value="plain" selected>Plain note</option>
-            </select>
-          </div>
-        </div>
-
-        <label class="check-line">
-          <input type="checkbox" id="sarvam-consent">
-          <span>Send this clip to Sarvam for transcription</span>
-        </label>
-
-        <div style="display:flex;gap:12px;flex-wrap:wrap">
-          <button type="button" class="btn-primary" id="rev-save-btn">Save memory</button>
-          <button type="button" class="btn-outline" id="rev-transcribe-btn" disabled>Transcribe with Saaras</button>
-          <button type="button" class="btn-outline" id="rev-cancel-btn">Discard</button>
-        </div>
-
-        <div id="rev-text-wrap" class="field-group" hidden>
-          <label for="text" class="field-label">Transcript</label>
-          <textarea id="text" class="text-input" dir="auto"></textarea>
         </div>
       </div>
     </section>
 
     <!-- DESTINATION 3: ASK -->
     <section id="view-ask" class="page-wrap narrow" hidden aria-labelledby="ask-heading">
-      <h1 id="ask-heading" class="page-title">Ask your memories</h1>
-      <p class="meta-line" style="font-size:16px">Search in English, Hindi, or Hinglish. Results link directly back to the original voice.</p>
+      <h1 id="ask-heading" class="page-title">What would you like to remember?</h1>
+      <p class="meta-line" style="font-size:16px">Ask about your saved recipes, stories and skills. Results link directly back to the original voice.</p>
 
       <form id="ask-form" style="display:flex;flex-direction:column;gap:12px">
         <label for="ask-input" class="sr-only">Ask a question</label>
-        <input type="search" id="ask-input" class="search-input" placeholder="Ask a question…">
+        <input type="search" id="ask-input" class="search-input" placeholder="Ask about your memories…">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <label class="check-line" style="min-height:44px">
             <input type="checkbox" id="ask-include-samples">
@@ -578,6 +707,12 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
           <button type="submit" class="btn-dark">Search</button>
         </div>
       </form>
+
+      <div class="ask-suggestions" aria-label="Example questions">
+        <button type="button" class="ask-sugg-btn" data-q="sugar">How much sugar goes into Maa's kheer?</button>
+        <button type="button" class="ask-sugg-btn" data-q="chai">What did Maa say about making chai?</button>
+        <button type="button" class="ask-sugg-btn" data-q="jeera">When should I add cumin?</button>
+      </div>
 
       <div id="ask-results" style="display:flex;flex-direction:column;gap:12px"></div>
     </section>
@@ -670,6 +805,7 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
       </div>
       <div id="detail-followup" class="followup" hidden></div>
       <audio id="assistant-audio" class="sr-only"></audio>
+      <audio id="followup-answer-audio" class="sr-only"></audio>
 
       <div id="detail-actions" style="display:flex;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--divider)" hidden>
         <button type="button" class="btn-outline" id="detail-organise-btn">Organise steps</button>
@@ -677,6 +813,12 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
         <button type="button" class="btn-outline" id="detail-edit-btn" hidden>Edit details</button>
         <button type="button" class="btn-outline btn-danger" id="detail-delete-btn">Delete</button>
       </div>
+      <form id="detail-ask-form" class="mem-ask-bar" autocomplete="off">
+        <label for="detail-ask-input" class="sr-only">Ask about this memory</label>
+        <input type="search" id="detail-ask-input" class="search-input" placeholder="Ask about this memory…">
+        <button type="submit" class="btn-dark">Ask</button>
+      </form>
+      <div id="detail-ask-results" style="display:flex;flex-direction:column;gap:8px" hidden></div>
       <div id="guest-edit-panel" class="usage-card" hidden>
         <h2 style="margin:0 0 8px;font-size:17px">Edit guest recording</h2>
         <div style="display:flex;flex-direction:column;gap:8px">
@@ -700,6 +842,11 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
         </div>
       </div>
     </section>
+    <aside class="desktop-workspace-hint" aria-label="Select a memory">
+      <h2 style="margin:0;font-family:var(--font-serif);font-weight:400;font-size:1.5rem;color:var(--ink)">Select a memory</h2>
+      <p class="meta-line" style="font-size:15px;max-width:34ch">Choose a recording from the left to read the transcript, play original audio, or answer follow-up questions.</p>
+    </aside>
+    </div>
 
     <!-- SETTINGS > USAGE VIEW -->
     <section id="view-settings" class="page-wrap narrow" hidden aria-labelledby="settings-heading">
@@ -708,62 +855,81 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
         <span>Back to library</span>
       </button>
       <h1 id="settings-heading" class="page-title">Settings</h1>
-      <div class="usage-card">
-        <h2 style="margin:0;font-size:18px">Usage (estimated)</h2>
-        <p class="meta-line" id="usage-summary">Loading…</p>
-        <p class="meta-line">Values are conservative local estimates for budget protection, not official Sarvam billing. Check the Sarvam dashboard for actual debits.</p>
-      </div>
-      <div class="usage-card" id="account-auth-card">
-        <h2 style="margin:0;font-size:18px">Account &amp; Storage Mode</h2>
-        <p class="meta-line" id="auth-status-line">Local mode (no account required)</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button type="button" class="btn-outline" id="auth-guest-btn">Continue as guest (IndexedDB)</button>
-          <button type="button" class="btn-outline" id="auth-google-btn" hidden>Sign in with Google</button>
-          <button type="button" class="btn-outline" id="auth-signout-btn" hidden>Sign out</button>
-          <button type="button" class="btn-outline" id="auth-migrate-btn" hidden>Move guest clips to cloud…</button>
+      <div class="settings-grid">
+        <nav class="settings-nav" aria-label="Settings sections">
+          <button type="button" class="settings-nav-btn" data-target="account-auth-card" aria-current="true">Account</button>
+          <button type="button" class="settings-nav-btn" data-target="usage-settings-card">Usage</button>
+          <button type="button" class="settings-nav-btn" data-target="storage-privacy-card">Storage and privacy</button>
+          <button type="button" class="settings-nav-btn" data-target="appearance-settings-card">Appearance</button>
+          <button type="button" class="settings-nav-btn" data-target="server-status-card">Server status</button>
+        </nav>
+        <div class="settings-main">
+          <div class="usage-card" id="usage-settings-card">
+            <h2 style="margin:0;font-size:18px">Usage (estimated)</h2>
+            <p class="meta-line" id="usage-summary">Loading…</p>
+            <p class="meta-line">Values are conservative local estimates for budget protection, not official Sarvam billing. Check the Sarvam dashboard for actual debits.</p>
+          </div>
+          <div class="usage-card" id="account-auth-card">
+            <h2 style="margin:0;font-size:18px">Account &amp; Storage Mode</h2>
+            <p class="meta-line" id="auth-status-line">Local mode (no account required)</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <button type="button" class="btn-outline" id="auth-guest-btn">Continue as guest (IndexedDB)</button>
+              <button type="button" class="btn-outline" id="auth-google-btn" hidden>Sign in with Google</button>
+              <button type="button" class="btn-outline" id="auth-signout-btn" hidden>Sign out</button>
+              <button type="button" class="btn-outline" id="auth-migrate-btn" hidden>Move guest clips to cloud…</button>
+            </div>
+            <form id="auth-email-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" hidden>
+              <label for="auth-email-input" class="sr-only">Email address</label>
+              <input id="auth-email-input" type="email" placeholder="you@example.com" required style="flex:1;min-width:180px;min-height:44px;padding:0 12px;border:1px solid var(--divider);border-radius:10px;background:var(--surface);color:var(--ink)">
+              <button type="submit" class="btn-primary">Sign in with email</button>
+            </form>
+            <p class="meta-line" id="auth-note-line" style="margin-top:6px">Guest recordings stay strictly inside this browser (IndexedDB). They are never uploaded automatically.</p>
+          </div>
+          <div class="usage-card" id="appearance-settings-card">
+            <h2 style="margin:0;font-size:18px">Appearance</h2>
+            <p class="meta-line">Warm paper light and quiet dark themes are both designed for comfortable reading.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+              <button type="button" class="btn-outline" id="settings-theme-light">Light</button>
+              <button type="button" class="btn-outline" id="settings-theme-dark">Dark</button>
+            </div>
+          </div>
+          <div class="usage-card" id="server-status-card">
+            <h2 style="margin:0;font-size:18px">Server status</h2>
+            <p class="meta-line" id="server-status-line">Checking…</p>
+          </div>
+          <div class="usage-card" id="storage-privacy-card">
+            <h2 style="margin:0;font-size:18px">Storage &amp; Privacy</h2>
+            <p class="meta-line" id="storage-mode-line">Mode: local</p>
+            <p class="meta-line" id="storage-usage-line">Calculating storage usage…</p>
+            <div style="height:8px;border-radius:999px;background:var(--divider);overflow:hidden;margin:6px 0" role="progressbar" aria-label="Storage used" id="storage-bar-wrap" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="storage-bar-fill" style="height:100%;width:0%;background:var(--accent)"></div>
+            </div>
+            <p class="meta-line">Personal recordings stay private by default. Saving locally never sends audio to Sarvam or Supabase. BolPotli does not claim end-to-end encryption. Clearing browser data removes guest IndexedDB recordings.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+              <button type="button" class="btn-outline" id="sp-export-btn">Export archive</button>
+              <button type="button" class="btn-outline" id="sp-clear-cache-btn">Clear AI cache</button>
+              <button type="button" class="btn-outline" id="sp-revoke-all-btn">Revoke all shared links</button>
+            </div>
+            <details style="margin-top:10px">
+              <summary style="cursor:pointer;font-size:15px;font-weight:600;min-height:36px;display:flex;align-items:center">Manage recordings (largest first)</summary>
+              <div id="sp-recordings-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div>
+            </details>
+            <details style="margin-top:6px">
+              <summary style="cursor:pointer;font-size:15px;font-weight:600;min-height:36px;display:flex;align-items:center">Active shared links</summary>
+              <div id="sp-grants-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div>
+            </details>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--divider)">
+              <button type="button" class="btn-outline btn-danger" id="sp-delete-all-btn">Delete all recordings</button>
+              <button type="button" class="btn-outline btn-danger" id="sp-delete-account-btn">Delete account</button>
+            </div>
+            <p class="meta-line" id="sp-status-line" style="margin-top:6px"></p>
+          </div>
+          <details class="usage-card">
+            <summary style="cursor:pointer;font-size:16px;font-weight:600;min-height:36px;display:flex;align-items:center">Developer diagnostics</summary>
+            <p class="meta-line" id="dev-diag-summary" style="margin-top:8px;white-space:pre-line">No organise run yet in this session.</p>
+          </details>
         </div>
-        <form id="auth-email-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" hidden>
-          <label for="auth-email-input" class="sr-only">Email address</label>
-          <input id="auth-email-input" type="email" placeholder="you@example.com" required style="flex:1;min-width:180px;min-height:44px;padding:0 12px;border:1px solid var(--field-edge);border-radius:10px;background:var(--surface);color:var(--ink)">
-          <button type="submit" class="btn-primary">Sign in with email</button>
-        </form>
-        <p class="meta-line" id="auth-note-line" style="margin-top:6px">Guest recordings stay strictly inside this browser (IndexedDB). They are never uploaded automatically.</p>
       </div>
-      <div class="usage-card">
-        <h2 style="margin:0;font-size:18px">Server status</h2>
-        <p class="meta-line" id="server-status-line">Checking…</p>
-      </div>
-      <div class="usage-card" id="storage-privacy-card">
-        <h2 style="margin:0;font-size:18px">Storage &amp; Privacy</h2>
-        <p class="meta-line" id="storage-mode-line">Mode: local</p>
-        <p class="meta-line" id="storage-usage-line">Calculating storage usage…</p>
-        <div style="height:8px;border-radius:999px;background:var(--rule);overflow:hidden;margin:6px 0" role="progressbar" aria-label="Storage used" id="storage-bar-wrap" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <div id="storage-bar-fill" style="height:100%;width:0%;background:var(--accent)"></div>
-        </div>
-        <p class="meta-line">Personal recordings stay private by default. Saving locally never sends audio to Sarvam or Supabase. BolPotli does not claim end-to-end encryption. Clearing browser data removes guest IndexedDB recordings.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
-          <button type="button" class="btn-outline" id="sp-export-btn">Export archive</button>
-          <button type="button" class="btn-outline" id="sp-clear-cache-btn">Clear AI cache</button>
-          <button type="button" class="btn-outline" id="sp-revoke-all-btn">Revoke all shared links</button>
-        </div>
-        <details style="margin-top:10px">
-          <summary style="cursor:pointer;font-size:15px;font-weight:600;min-height:36px;display:flex;align-items:center">Manage recordings (largest first)</summary>
-          <div id="sp-recordings-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div>
-        </details>
-        <details style="margin-top:6px">
-          <summary style="cursor:pointer;font-size:15px;font-weight:600;min-height:36px;display:flex;align-items:center">Active shared links</summary>
-          <div id="sp-grants-list" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div>
-        </details>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--divider)">
-          <button type="button" class="btn-outline btn-danger" id="sp-delete-all-btn">Delete all recordings</button>
-          <button type="button" class="btn-outline btn-danger" id="sp-delete-account-btn">Delete account</button>
-        </div>
-        <p class="meta-line" id="sp-status-line" style="margin-top:6px"></p>
-      </div>
-      <details class="usage-card">
-        <summary style="cursor:pointer;font-size:16px;font-weight:600;min-height:36px;display:flex;align-items:center">Developer diagnostics</summary>
-        <p class="meta-line" id="dev-diag-summary" style="margin-top:8px;white-space:pre-line">No organise run yet in this session.</p>
-      </details>
     </section>
   </main>
 
@@ -812,10 +978,160 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
   </div>
 </dialog>
 
+<!-- Accessible Inline Follow-up Answer Dialog (never creates a generic new memory screen) -->
+<dialog id="followup-answer-dialog" class="org-dialog" style="width:min(94vw,540px)" aria-labelledby="fua-dialog-title">
+  <p class="meta-line" id="fua-parent-title" style="margin:0 0 4px"></p>
+  <h2 id="fua-dialog-title" style="margin:0 0 6px;font-family:var(--font-serif);font-weight:400;font-size:1.45rem">Answer follow-up</h2>
+  <p id="fua-question" style="margin:0 0 12px;font-size:18px;font-weight:600;line-height:1.45" dir="auto"></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+    <button type="button" class="btn-outline" id="fua-listen-btn" style="min-height:44px">Listen to question</button>
+    <button type="button" class="seg-btn" id="fua-mode-record" aria-pressed="true">Record answer</button>
+    <button type="button" class="seg-btn" id="fua-mode-type" aria-pressed="false">Type answer</button>
+  </div>
+  <div id="fua-record-pane" style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">
+    <div style="display:flex;align-items:center;gap:12px">
+      <button type="button" class="btn-primary" id="fua-rec-btn">Start recording</button>
+      <span id="fua-timer" style="font-variant-numeric:tabular-nums;font-weight:600">00:00</span>
+    </div>
+    <audio id="fua-audio" controls hidden style="width:100%"></audio>
+    <button type="button" class="btn-outline" id="fua-rerecord-btn" hidden style="align-self:flex-start;min-height:44px">Re-record</button>
+    <label class="check-line" style="min-height:44px">
+      <input type="checkbox" id="fua-consent">
+      <span>Send this answer clip to Sarvam for transcription</span>
+    </label>
+    <button type="button" class="btn-outline" id="fua-transcribe-btn" disabled style="align-self:flex-start;min-height:44px">Transcribe with Saaras</button>
+  </div>
+  <div id="fua-type-pane" class="field-group" style="margin-bottom:14px">
+    <label for="fua-text" class="field-label">Answer text</label>
+    <textarea id="fua-text" class="text-input" dir="auto" placeholder="e.g. Two spoons of mustard oil" style="min-height:92px"></textarea>
+  </div>
+  <div class="field-group" style="margin-bottom:14px">
+    <label for="fua-speaker" class="field-label">Speaker (optional override)</label>
+    <input type="text" id="fua-speaker" class="text-input" placeholder="Same as original memory">
+  </div>
+  <div id="fua-feedback" class="inline-banner" role="status" aria-live="polite" hidden style="margin-bottom:12px"></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <button type="button" class="btn-primary" id="fua-save-btn">Save answer</button>
+    <button type="button" class="btn-outline" id="fua-cancel-btn">Cancel</button>
+  </div>
+</dialog>
+
 <script>
 const $=id=>document.getElementById(id)
 const HDR={'X-BolPotli':'1'}
 const HDR_JSON={'Content-Type':'application/json','X-BolPotli':'1'}
+const AUTH_SESSION_KEY='bolpotli_auth_session'
+let refreshInFlight=null
+let modeReadyPromise=null
+let libInFlight=null
+let modeInFlight=null
+let libCache={owner:'',ts:0,items:null}
+const LIB_CACHE_TTL_MS=15000
+function currentCacheOwner(){
+  if(clientMode==='guest')return 'guest'
+  return (authSession&&authSession.user&&authSession.user.id)?String(authSession.user.id):(authSession&&authSession.user&&authSession.user.email?String(authSession.user.email):'local')
+}
+function invalidateLibCache(){
+  libCache={owner:'',ts:0,items:null}
+  libInFlight=null
+}
+
+function readStoredSession(){
+  try{
+    const raw=localStorage.getItem(AUTH_SESSION_KEY)
+    if(!raw)return null
+    const s=JSON.parse(raw)
+    return (s&&typeof s==='object')?s:null
+  }catch{return null}
+}
+function saveStoredSession(s){
+  authSession=s
+  try{
+    if(s)localStorage.setItem(AUTH_SESSION_KEY,JSON.stringify(s))
+    else localStorage.removeItem(AUTH_SESSION_KEY)
+  }catch{}
+  if(typeof updateAuthUI==='function')updateAuthUI()
+}
+function showSessionExpiredNotice(){
+  announce('Your session expired. Sign in again in Settings to continue. Any unsaved recording is safe here.')
+  if($('auth-status-line'))$('auth-status-line').textContent='Session expired — please sign in again. Unsaved recording preserved.'
+}
+function refreshSupabaseSession(){
+  if(refreshInFlight)return refreshInFlight
+  const s=readStoredSession()
+  if(!s||!s.refresh_token||!supabaseCfg?.configured){
+    return Promise.resolve(null)
+  }
+  refreshInFlight=(async()=>{
+    try{
+      const r=await fetch(`${supabaseCfg.url}/auth/v1/token?grant_type=refresh_token`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json','apikey':supabaseCfg.anonKey},
+        body:JSON.stringify({refresh_token:s.refresh_token}),
+      })
+      if(!r.ok){
+        saveStoredSession(null)
+        showSessionExpiredNotice()
+        return null
+      }
+      const data=await r.json()
+      if(!data||!data.access_token){
+        saveStoredSession(null)
+        showSessionExpiredNotice()
+        return null
+      }
+      const rotated={
+        access_token:data.access_token,
+        refresh_token:data.refresh_token||s.refresh_token,
+        expires_at:Date.now()+Number(data.expires_in||3600)*1000,
+        user:data.user||s.user||{email:'Verified user'},
+      }
+      saveStoredSession(rotated)
+      return rotated.access_token
+    }catch{
+      return null
+    }finally{
+      refreshInFlight=null
+    }
+  })()
+  return refreshInFlight
+}
+async function getValidAccessTokenAsync(){
+  if(modeReadyPromise){try{await modeReadyPromise}catch{}}
+  const s=readStoredSession()
+  if(!s||!s.access_token||typeof s.access_token!=='string')return ''
+  const exp=Number(s.expires_at||0)
+  // Refresh proactively if expired or within 60 seconds of expiry
+  if(exp&&Date.now()>=(exp-60000)){
+    if(s.refresh_token&&supabaseCfg?.configured){
+      const refreshed=await refreshSupabaseSession()
+      return refreshed||''
+    }
+    if(Date.now()>=exp){
+      saveStoredSession(null)
+      showSessionExpiredNotice()
+      return ''
+    }
+  }
+  return s.access_token
+}
+async function apiFetch(url,opts={}){
+  const isSameOrigin=typeof url==='string'&&url.startsWith('/')&&!url.startsWith('//')
+  const headers=Object.assign({},opts.headers||{})
+  if(isSameOrigin){
+    const tok=await getValidAccessTokenAsync()
+    if(tok&&!headers['Authorization']&&!headers['authorization']){
+      headers['Authorization']='Bearer '+tok
+    }
+  }
+  return fetch(url,Object.assign({},opts,{headers}))
+}
+window.addEventListener('storage',e=>{
+  if(e.key===AUTH_SESSION_KEY){
+    authSession=readStoredSession()
+    if(typeof updateAuthUI==='function')updateAuthUI()
+  }
+})
 const announce=m=>{$('status').textContent=m}
 
 const setIcon=(el,kind)=>{
@@ -882,6 +1198,10 @@ let activeElapsedMs=0,lastTickMs=0,recRequesting=false,recStoppedOnce=false
 let liveAudioCtx=null,liveAnalyser=null,liveWaveRaf=null,liveBars=Array(68).fill(4)
 let pendingBlob=null,pendingUrl=null,pendingTranscript='',pendingLang='',pendingWords=[],clipTranscribed=false
 let gainNodes=new WeakMap(),gainVal=1
+let recordingContext={mode:'new_memory',parentMemoryId:null,followupId:null,question:null,returnTab:null,returnPlaybackPosition:null}
+let saveInFlight=false
+let fuaBlob=null,fuaUrl=null,fuaTranscript='',fuaLang='',fuaWords=[],fuaTranscribed=false,fuaPendingMemId=null
+let fuaMediaRec=null,fuaStream=null,fuaChunks=[],fuaTimer=null,fuaElapsedMs=0,fuaLastTick=0,fuaRecActive=false,fuaSaveInFlight=false
 
 const fmtSec=s=>{const t=Math.max(0,Math.floor(s||0));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 const fmtMs=ms=>typeof ms==='number'&&ms>0?fmtSec(ms/1000):'—'
@@ -929,29 +1249,51 @@ $('empty-examples-btn').onclick=()=>{$('examples-section').open=true;$('examples
 $('detail-back-btn').onclick=()=>{revokeDetailObjectUrl();showView('library');loadLibrary()}
 $('settings-back-btn').onclick=()=>showView('library')
 $('settings-btn').onclick=()=>{refreshMode();loadStoragePrivacy();showView('settings')}
+for(const sb of document.querySelectorAll('.settings-nav-btn')){
+  sb.onclick=()=>{
+    for(const o of document.querySelectorAll('.settings-nav-btn'))o.removeAttribute('aria-current')
+    sb.setAttribute('aria-current','true')
+    const el=$(sb.dataset.target)
+    if(el)el.scrollIntoView({behavior:'smooth',block:'start'})
+  }
+}
+if($('settings-theme-light'))$('settings-theme-light').onclick=()=>{
+  theme='light';document.documentElement.setAttribute('data-theme','light')
+  $('theme-btn').setAttribute('aria-label','Switch to dark mode');setIcon($('theme-btn'),'moon')
+}
+if($('settings-theme-dark'))$('settings-theme-dark').onclick=()=>{
+  theme='dark';document.documentElement.setAttribute('data-theme','dark')
+  $('theme-btn').setAttribute('aria-label','Switch to light mode');setIcon($('theme-btn'),'sun')
+}
 
 // Server mode & budget warning (only shown when >= 80% of daily cap)
 async function refreshMode(){
-  try{
-    const r=await fetch('/mode');const j=await r.json()
-    apiConfigured=!!j.configured
-    supabaseCfg={url:j.supabase_url||'',anonKey:j.supabase_anon_key||'',configured:!!j.supabase_configured}
-    if(typeof updateAuthUI==='function')updateAuthUI()
-    const spend=Number(j.daily_spend_inr||0),budget=Number(j.daily_budget_inr||50)
-    $('usage-summary').textContent=`${j.session_api_calls||0} API calls this session · ${j.cached_fingerprints||0} cached · est. ₹${spend.toFixed(2)} of ₹${budget.toFixed(0)} daily cap`
-    $('server-status-line').textContent=apiConfigured?'Sarvam API key configured (server-side only).':'Offline mode (recording, playback and local search work without API calls).'
-    if(budget>0&&spend>=budget*0.8){
-      $('budget-warn').textContent=`Approaching daily API estimate cap (est. ₹${spend.toFixed(2)} / ₹${budget.toFixed(0)})`
-      $('budget-warn').hidden=false
-    }else{$('budget-warn').hidden=true}
-  }catch{
-    apiConfigured=false
-    $('server-status-line').textContent='Server offline.'
-  }
+  if(modeInFlight)return modeInFlight
+  modeInFlight=(async()=>{
+    try{
+      const r=await fetch('/mode');const j=await r.json()
+      apiConfigured=!!j.configured
+      supabaseCfg={url:j.supabase_url||'',anonKey:j.supabase_anon_key||'',configured:!!j.supabase_configured}
+      if(typeof updateAuthUI==='function')updateAuthUI()
+      const spend=Number(j.daily_spend_inr||0),budget=Number(j.daily_budget_inr||50)
+      $('usage-summary').textContent=`${j.session_api_calls||0} API calls this session · ${j.cached_fingerprints||0} cached · est. ₹${spend.toFixed(2)} of ₹${budget.toFixed(0)} daily cap`
+      $('server-status-line').textContent=apiConfigured?'Sarvam API key configured (server-side only).':'Offline mode (recording, playback and local search work without API calls).'
+      if(budget>0&&spend>=budget*0.8){
+        $('budget-warn').textContent=`Approaching daily API estimate cap (est. ₹${spend.toFixed(2)} / ₹${budget.toFixed(0)})`
+        $('budget-warn').hidden=false
+      }else{$('budget-warn').hidden=true}
+    }catch{
+      apiConfigured=false
+      $('server-status-line').textContent='Server offline.'
+    }finally{
+      modeInFlight=null
+    }
+  })()
+  return modeInFlight
 }
 
 // Library (switches cleanly between browser-local Guest IndexedDB and Python/cloud backend)
-async function loadLibrary(){
+async function loadLibrary(force=false){
   if(clientMode==='guest'){
     try{
       const rows=await GuestDB.list()
@@ -966,12 +1308,46 @@ async function loadLibrary(){
     renderLibrary()
     return
   }
-  try{
-    const r=await fetch('/v1/memories?samples=0')
-    const j=await r.json()
-    personalMems=j.memories||[]
-  }catch{personalMems=[]}
-  renderLibrary()
+  const ownerKey=currentCacheOwner()
+  if(!force&&libCache.items&&libCache.owner===ownerKey&&(Date.now()-libCache.ts)<LIB_CACHE_TTL_MS){
+    personalMems=libCache.items
+    renderLibrary()
+    return
+  }
+  if(libInFlight)return libInFlight
+  const pList=$('personal-list')
+  if(!personalMems.length&&pList){
+    pList.replaceChildren()
+    for(let i=0;i<3;i++){const sk=document.createElement('div');sk.className='skel-row';sk.setAttribute('aria-hidden','true');pList.append(sk)}
+  }
+  libInFlight=(async()=>{
+    try{
+      const r=await apiFetch('/v1/memories?samples=0')
+      if(!r.ok){
+        if(pList){
+          pList.replaceChildren()
+          const err=document.createElement('div');err.className='inline-banner error'
+          err.textContent=r.status===401?'Sign in to view your saved memories.':'Could not load your memories right now.'
+          pList.append(err)
+        }
+        return
+      }
+      const j=await r.json()
+      personalMems=j.memories||[]
+      libCache={owner:ownerKey,ts:Date.now(),items:personalMems}
+    }catch{
+      if(pList){
+        pList.replaceChildren()
+        const err=document.createElement('div');err.className='inline-banner error'
+        err.textContent='Network unavailable. Could not load your memories.'
+        pList.append(err)
+      }
+      return
+    }
+    finally{libInFlight=null}
+    renderLibrary()
+  })()
+  return libInFlight
 }
 function renderLibrary(){
   const q=libFilter.trim().toLowerCase()
@@ -985,16 +1361,35 @@ function renderLibrary(){
   const pList=$('personal-list');pList.replaceChildren()
   filtered.forEach(m=>{
     const row=document.createElement('div');row.className='mem-row'
-    const play=document.createElement('button');play.type='button';play.className='mem-play';play.setAttribute('aria-label','Open and play '+m.title)
-    setIcon(play,'play');play.onclick=()=>openPersonal(m.id,true)
+    if(currentMem&&currentMem.id===m.id)row.setAttribute('aria-current','true')
+    if(m.has_audio){
+      const play=document.createElement('button');play.type='button';play.className='mem-play';play.setAttribute('aria-label','Open and play '+m.title)
+      setIcon(play,'play');play.onclick=()=>openPersonal(m.id,true)
+      row.append(play)
+    }else{
+      const doc=document.createElement('span');doc.className='mem-doc-icon';doc.setAttribute('aria-hidden','true')
+      doc.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>'
+      row.append(doc)
+    }
     const info=document.createElement('button');info.type='button';info.className='mem-info';info.onclick=()=>openPersonal(m.id,false)
     const t=document.createElement('span');t.className='mem-title';t.textContent=m.title
+    if(m.answer_count>0){
+      const ac=document.createElement('span');ac.className='answer-count-pill'
+      ac.textContent=m.answer_count===1?'1 answer':(m.answer_count+' answers')
+      t.append(ac)
+    }
     const lang=m.language==='hi-IN'?'Hindi':(m.language==='en-IN'?'English':(m.language||''))
-    const s=document.createElement('span');s.className='mem-sub';s.textContent=[m.speaker_label,lang,m.approx_date||'Saved'].filter(Boolean).join(' · ')
+    const kindLbl=m.kind&&m.kind!=='plain'?(m.kind.charAt(0).toUpperCase()+m.kind.slice(1)):''
+    const s=document.createElement('span');s.className='mem-sub';s.textContent=[m.speaker_label,kindLbl,lang].filter(Boolean).join(' · ')
     info.append(t,s)
-    const dur=document.createElement('span');dur.className='mem-dur';dur.textContent=m.has_audio?'Audio':'Text'
-    row.append(play,info,dur);pList.append(row)
+    const dur=document.createElement('span');dur.className='mem-dur';dur.textContent=m.has_audio?(m.duration_ms?fmtMs(m.duration_ms):'Audio'):'Text'
+    row.append(info,dur);pList.append(row)
   })
+  if(!filtered.length&&personalMems.length>0){
+    const nm=document.createElement('p');nm.className='meta-line';nm.style.padding='16px 0'
+    nm.textContent='No memories match this filter or search.'
+    pList.append(nm)
+  }
 
   const eList=$('examples-list');eList.replaceChildren()
   SAMPLES.forEach(ex=>{
@@ -1099,6 +1494,12 @@ function revokeDetailObjectUrl(){
     try{URL.revokeObjectURL(detailObjectUrl)}catch{}
     detailObjectUrl=null
   }
+  if(typeof detailAudioCache!=='undefined'){
+    for(const v of detailAudioCache.values()){
+      try{URL.revokeObjectURL(v.objectUrl)}catch{}
+    }
+    detailAudioCache.clear()
+  }
 }
 async function openGuest(id,autoPlay=false){
   const g=await GuestDB.get(id)
@@ -1130,7 +1531,7 @@ async function openPersonal(id,autoPlay=false,preferredTab=null){
   if(clientMode==='guest'||String(id).startsWith('guest_'))return openGuest(id,autoPlay)
   revokeDetailObjectUrl()
   if($('guest-edit-panel'))$('guest-edit-panel').hidden=true
-  const r=await fetch('/v1/memories/'+encodeURIComponent(id))
+  const r=await apiFetch('/v1/memories/'+encodeURIComponent(id))
   if(!r.ok){announce('Could not open memory.');setDetailFeedback('Could not load this recording.','error');return}
   const m=await r.json()
   const phrases=m.transcript?.phrases||[]
@@ -1171,10 +1572,18 @@ async function openPersonal(id,autoPlay=false,preferredTab=null){
   const savedFu=m.followups?.[0]||null
   let fuObj=null
   if(savedFu){
-    fuObj={id:savedFu.id,field:savedFu.field_name,hi:savedFu.question_text,en:'',status:savedFu.status}
+    fuObj={
+      id:savedFu.id,field:savedFu.field_name,hi:savedFu.question_text,en:'',
+      status:savedFu.status,
+      answer_text:savedFu.answer_text||'',
+      answer_memory_id:savedFu.answer_memory_id||null,
+      answer_asset_id:savedFu.answer_asset_id||null,
+      answer_duration_ms:savedFu.answer_duration_ms||0,
+      answer_speaker_label:savedFu.answer_speaker_label||'',
+    }
     fuState=savedFu.status;fuTargetId=savedFu.id
   }else if(openQ){
-    fuObj={id:null,field:openQ.field,hi:openQ.prompt_hi||openQ.field,en:openQ.prompt_en||'',status:'open'}
+    fuObj={id:null,field:openQ.field,hi:openQ.prompt_hi||openQ.field,en:openQ.prompt_en||'',status:'open',answer_text:'',answer_asset_id:null}
     fuState='open';fuTargetId=null
   }else{
     fuState='open';fuTargetId=null
@@ -1208,9 +1617,46 @@ async function openPersonal(id,autoPlay=false,preferredTab=null){
   }
 }
 
+const MAX_AUDIO_CACHE=12
+let detailAudioCache=new Map()
+async function loadAuthenticatedAudio(url){
+  if(!url||url.startsWith('blob:')||url.startsWith('data:'))return url
+  const hit=detailAudioCache.get(url)
+  if(hit){
+    // Refresh LRU order
+    detailAudioCache.delete(url)
+    detailAudioCache.set(url,hit)
+    return hit.objectUrl
+  }
+  const r=await apiFetch(url)
+  if(!r.ok){
+    setDetailFeedback(r.status===401?'Session expired. Sign in again to play this recording.':'Could not load audio recording.','error')
+    return null
+  }
+  const blob=await r.blob()
+  const objectUrl=URL.createObjectURL(blob)
+  while(detailAudioCache.size>=MAX_AUDIO_CACHE){
+    const oldestKey=detailAudioCache.keys().next().value
+    const oldest=detailAudioCache.get(oldestKey)
+    if(oldest?.objectUrl){try{URL.revokeObjectURL(oldest.objectUrl)}catch{}}
+    detailAudioCache.delete(oldestKey)
+  }
+  detailAudioCache.set(url,{objectUrl,blob})
+  return objectUrl
+}
 async function decodePeaks(src){
   try{
-    const buf=await (await fetch(src)).arrayBuffer()
+    let buf=null
+    const cached=Array.from(detailAudioCache.values()).find(v=>v.objectUrl===src)
+    if(cached&&cached.blob){
+      buf=await cached.blob.arrayBuffer()
+    }else if(src.startsWith('blob:')){
+      buf=await (await fetch(src)).arrayBuffer()
+    }else{
+      const r=await apiFetch(src)
+      if(!r.ok)return null
+      buf=await r.arrayBuffer()
+    }
     const ctx=new (window.AudioContext||window.webkitAudioContext)()
     const ab=await ctx.decodeAudioData(buf);const raw=ab.getChannelData(0)
     const step=Math.max(1,Math.floor(raw.length/68));let gmax=0.001;const p=[]
@@ -1253,14 +1699,21 @@ function renderDetail(){
   }
 
   const a=$('detail-audio')
+  $('detail-player-block').hidden=!m.audioSrc
   if(m.audioSrc){
     $('detail-controls').hidden=false
-    if(a.getAttribute('src')!==m.audioSrc){
-      a.src=m.audioSrc
-      decodePeaks(m.audioSrc).then(pk=>{detailPeaks=pk;drawWave($('detail-wave-svg'),pk||DEMO_BARS,activeRow,m.rows,a)})
+    if(a.getAttribute('data-orig-src')!==m.audioSrc){
+      a.setAttribute('data-orig-src',m.audioSrc)
+      a.pause()
+      loadAuthenticatedAudio(m.audioSrc).then(playUrl=>{
+        if(!playUrl||a.getAttribute('data-orig-src')!==m.audioSrc)return
+        a.src=playUrl
+        m.downloadUrl=playUrl
+        decodePeaks(playUrl).then(pk=>{detailPeaks=pk;drawWave($('detail-wave-svg'),pk||DEMO_BARS,activeRow,m.rows,a)})
+      })
     }
   }else{
-    $('detail-controls').hidden=true;a.pause();a.removeAttribute('src')
+    $('detail-controls').hidden=true;a.pause();a.removeAttribute('src');a.removeAttribute('data-orig-src')
   }
   syncPlayButton()
   drawWave($('detail-wave-svg'),detailPeaks||DEMO_BARS,activeRow,m.rows,a)
@@ -1327,6 +1780,42 @@ function renderDetail(){
   const hi=document.createElement('p');hi.className='fu-hi';hi.lang='hi';hi.textContent=m.followup.hi
   fu.append(hi)
   if(m.followup.en){const en=document.createElement('p');en.className='fu-en';en.textContent=m.followup.en;fu.append(en)}
+  if(m.followup.status==='answered'&&(m.followup.answer_text||m.followup.answer_asset_id)){
+    const ab=document.createElement('div');ab.className='fu-answered-box'
+    const badge=document.createElement('span');badge.className='state-badge';badge.textContent='ANSWERED'
+    ab.append(badge)
+    if(m.followup.answer_text){
+      const at=document.createElement('p');at.style.cssText='margin:0;font-size:17px;line-height:1.5';at.dir='auto';at.textContent=m.followup.answer_text
+      ab.append(at)
+    }
+    const metaParts=[]
+    if(m.followup.answer_speaker_label)metaParts.push(m.followup.answer_speaker_label)
+    if(m.followup.answer_duration_ms)metaParts.push(fmtMs(m.followup.answer_duration_ms))
+    if(metaParts.length){
+      const mp=document.createElement('p');mp.className='meta-line';mp.textContent=metaParts.join(' · ');ab.append(mp)
+    }
+    if(m.followup.answer_asset_id){
+      const pb=document.createElement('button');pb.type='button';pb.className='btn-outline';pb.style.alignSelf='flex-start'
+      pb.textContent='Play answer'
+      pb.onclick=async()=>{
+        const fa=$('followup-answer-audio')
+        if(!$('detail-audio').paused)$('detail-audio').pause()
+        if(!fa.paused&&fa.getAttribute('data-asset-id')===m.followup.answer_asset_id){fa.pause();pb.textContent='Play answer';return}
+        pb.disabled=true;pb.textContent='Loading audio…'
+        const url=await loadAuthenticatedAudio('/v1/assets/'+encodeURIComponent(m.followup.answer_asset_id)+'/play')
+        pb.disabled=false
+        if(!url){pb.textContent='Play answer';return}
+        fa.setAttribute('data-asset-id',m.followup.answer_asset_id)
+        fa.src=url
+        fa.onended=()=>{pb.textContent='Play answer'}
+        fa.onpause=()=>{pb.textContent='Play answer'}
+        fa.onplay=()=>{pb.textContent='Pause answer'}
+        await fa.play().catch(()=>{pb.textContent='Play answer'})
+      }
+      ab.append(pb)
+    }
+    fu.append(ab)
+  }
   const acts=document.createElement('div');acts.className='fu-actions'
   const listen=document.createElement('button');listen.type='button';listen.className='btn-outline'
   listen.textContent='Listen to question'
@@ -1335,7 +1824,7 @@ function renderDetail(){
     if(!$('detail-audio').paused)$('detail-audio').pause()
     listen.disabled=true;listen.textContent='Loading voice…'
     try{
-      const r=await fetch('/v1/assistant/speak',{
+      const r=await apiFetch('/v1/assistant/speak',{
         method:'POST',headers:HDR_JSON,
         body:JSON.stringify({text:m.followup.hi,language:m.language||'hi-IN',memory_id:m.is_sample?null:m.id})
       })
@@ -1351,12 +1840,23 @@ function renderDetail(){
       listen.textContent='Listen to question'
     }finally{listen.disabled=false}
   }
-  const rec=document.createElement('button');rec.type='button';rec.className='btn-dark';rec.textContent='Record answer';rec.onclick=()=>openRecorder(m.followup)
+  const rec=document.createElement('button');rec.type='button';rec.className='btn-dark'
+  rec.textContent=m.followup.status==='answered'?'Update answer':'Record answer'
+  rec.onclick=()=>{
+    if(m.is_sample){openRecorder(m.followup);return}
+    openFollowupAnswerDialog(m.followup,'record')
+  }
+  const typ=document.createElement('button');typ.type='button';typ.className='btn-outline'
+  typ.textContent='Type answer'
+  typ.onclick=()=>{
+    if(m.is_sample){openRecorder(m.followup);return}
+    openFollowupAnswerDialog(m.followup,'type')
+  }
   const later=document.createElement('button');later.type='button';later.className='btn-outline';later.textContent='Answer later'
-  later.onclick=async()=>{fuState='later';renderDetail();if(fuTargetId)await fetch('/v1/followups/'+fuTargetId+'/defer',{method:'POST',headers:HDR})}
+  later.onclick=async()=>{fuState='later';renderDetail();if(fuTargetId)await apiFetch('/v1/followups/'+fuTargetId+'/defer',{method:'POST',headers:HDR})}
   const skip=document.createElement('button');skip.type='button';skip.className='btn-outline';skip.textContent='Skip'
-  skip.onclick=async()=>{fuState='skipped';renderDetail();if(fuTargetId)await fetch('/v1/followups/'+fuTargetId+'/skip',{method:'POST',headers:HDR})}
-  acts.append(listen,rec,later,skip);fu.append(acts)
+  skip.onclick=async()=>{fuState='skipped';renderDetail();if(fuTargetId)await apiFetch('/v1/followups/'+fuTargetId+'/skip',{method:'POST',headers:HDR})}
+  acts.append(listen,rec,typ,later,skip);fu.append(acts)
   const aiNote=document.createElement('span');aiNote.className='meta-line';aiNote.style.fontSize='13px'
   aiNote.textContent='Audio uses AI assistant voice (Bulbul), never impersonating the speaker.'
   fu.append(aiNote)
@@ -1385,7 +1885,7 @@ $('tr-run-btn').onclick=async()=>{
   if(!currentMem||currentMem.is_sample||!$('tr-consent').checked)return
   $('tr-run-btn').disabled=true;$('tr-status').textContent='Translating…'
   try{
-    const r=await fetch('/v1/memories/'+encodeURIComponent(currentMem.id)+'/translate',{
+    const r=await apiFetch('/v1/memories/'+encodeURIComponent(currentMem.id)+'/translate',{
       method:'POST',headers:HDR_JSON,
       body:JSON.stringify({target_language:$('tr-target-lang').value,consent:true})
     })
@@ -1411,10 +1911,12 @@ $('detail-audio').ontimeupdate=()=>{
   if(Number.isFinite(a.duration))$('detail-total').textContent=fmtSec(a.duration)
   if(currentMem)drawWave($('detail-wave-svg'),detailPeaks||DEMO_BARS,activeRow,currentMem.rows,a)
 }
-$('detail-download-btn').onclick=()=>{
+$('detail-download-btn').onclick=async()=>{
   if(!currentMem?.audioSrc)return
+  const dlUrl=currentMem.downloadUrl||await loadAuthenticatedAudio(currentMem.audioSrc)
+  if(!dlUrl)return
   const a=document.createElement('a')
-  a.href=currentMem.audioSrc
+  a.href=dlUrl
   a.download=(currentMem.title||'recording')+'.'+(extMap[currentMem.mime_type]||'webm')
   a.click()
 }
@@ -1454,7 +1956,7 @@ async function runOrganise(useLive){
   setDetailFeedback('Organising your recording…')
   try{
     const targetKind=(currentMem.kind==='plain'?'recipe':currentMem.kind)
-    const r=await fetch('/v1/memories/'+encodeURIComponent(currentMem.id)+'/organise',{
+    const r=await apiFetch('/v1/memories/'+encodeURIComponent(currentMem.id)+'/organise',{
       method:'POST',headers:HDR_JSON,
       body:JSON.stringify({kind:targetKind,use_live_llm:useLive})
     })
@@ -1517,6 +2019,55 @@ $('org-live-btn').onclick=()=>{$('organise-dialog').close();runOrganise(true)}
 $('org-local-btn').onclick=()=>{$('organise-dialog').close();runOrganise(false)}
 $('org-cancel-btn').onclick=()=>{$('organise-dialog').close()}
 
+// Ask suggestion buttons
+for(const sb of document.querySelectorAll('.ask-sugg-btn')){
+  sb.onclick=()=>{
+    $('ask-input').value=sb.dataset.q||sb.textContent
+    $('ask-form').dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))
+  }
+}
+
+// Contextual "Ask about this memory" scoped to currentMem
+if($('detail-ask-form')){
+  $('detail-ask-form').onsubmit=async e=>{
+    e.preventDefault()
+    if(!currentMem)return
+    const q=$('detail-ask-input').value.trim();if(!q)return
+    const box=$('detail-ask-results');box.replaceChildren();box.hidden=false
+    if(currentMem.is_sample||currentMem.is_guest){
+      const ql=q.toLowerCase()
+      const hits=(currentMem.transcriptRows||currentMem.rows||[]).filter(r=>((r.hi||'')+' '+(r.en||'')).toLowerCase().includes(ql))
+      const msg=document.createElement('p');msg.className='meta-line'
+      msg.textContent=hits.length?`Found ${hits.length} matching line(s) in this memory.`:'No matching phrase found in this memory.'
+      box.append(msg)
+      for(const h of hits){
+        const p=document.createElement('p');p.className='inline-banner';p.style.margin='0';p.dir='auto';p.textContent=(h.time&&h.time!=='—'?h.time+' · ':'')+(h.hi||h.en)
+        box.append(p)
+      }
+      return
+    }
+    const r=await apiFetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:false})})
+    const j=await r.json().catch(()=>({}))
+    const scoped=(j.matches||[]).filter(m=>m.memory_id===currentMem.id)
+    if(!scoped.length){
+      const msg=document.createElement('p');msg.className='meta-line'
+      msg.textContent='I could not find supporting evidence for that inside this memory.'
+      box.append(msg);return
+    }
+    for(const m of scoped){
+      const card=document.createElement('div');card.className='search-hit'
+      const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='16px';ex.dir='auto';ex.textContent=m.excerpt
+      card.append(ex)
+      if(m.window?.available){
+        const pb=document.createElement('button');pb.type='button';pb.className='btn-link';pb.textContent='Play from '+fmtMs(m.window.start_ms)
+        pb.onclick=()=>{const a=$('detail-audio');if(a.getAttribute('src')){a.currentTime=m.window.start_ms/1000;a.play().catch(()=>{})}}
+        card.append(pb)
+      }
+      box.append(card)
+    }
+  }
+}
+
 // Ask (grounded multilingual search, excludes samples by default; local IndexedDB search in guest mode)
 $('ask-form').onsubmit=async e=>{
   e.preventDefault()
@@ -1545,7 +2096,7 @@ $('ask-form').onsubmit=async e=>{
     }
     return
   }
-  const r=await fetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:$('ask-include-samples').checked})})
+  const r=await apiFetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:$('ask-include-samples').checked})})
   const j=await r.json()
   const badge=document.createElement('span');badge.className='state-badge';badge.textContent=(j.status||'absent').toUpperCase()
   const msg=document.createElement('p');msg.className='meta-line';msg.textContent=j.message||''
@@ -1664,8 +2215,9 @@ $('rec-discard-btn').onclick=()=>{if(confirm('Discard this recording?')){stopMic
 $('rec-import-btn').onclick=()=>$('import-input').click()
 $('import-input').onchange=e=>{const f=e.target.files[0];if(f)enterReview(f);e.target.value=''}
 
+let pendingMemoryId=null
 function enterReview(blob){
-  pendingBlob=blob;if(pendingUrl)URL.revokeObjectURL(pendingUrl)
+  pendingBlob=blob;pendingMemoryId=null;if(pendingUrl)URL.revokeObjectURL(pendingUrl)
   pendingUrl=URL.createObjectURL(blob);$('review-audio').src=pendingUrl
   $('rec-capture').hidden=true;$('rec-review').hidden=false
   const now=new Date().toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
@@ -1689,64 +2241,317 @@ $('rev-transcribe-btn').onclick=async()=>{
   if(!extMap[kind]){announce('Unsupported audio format.');return}
   $('rev-transcribe-btn').disabled=true;$('rev-transcribe-btn').textContent='Transcribing…'
   try{
-    const r=await fetch('/transcribe',{method:'POST',headers:{'Content-Type':kind,'X-BolPotli':'1'},body:pendingBlob})
+    const r=await apiFetch('/transcribe',{method:'POST',headers:{'Content-Type':kind,'X-BolPotli':'1'},body:pendingBlob})
     const j=await r.json()
-    if(!r.ok){$('rev-transcribe-btn').textContent='Transcribe with Saaras';announce(j.error||'Transcription failed.');return}
-    clipTranscribed=true;pendingTranscript=j.transcript||'';pendingLang=j.language||'';pendingWords=j.rows||[]
+    if(!r.ok){$('rev-transcribe-btn').disabled=false;$('rev-transcribe-btn').textContent='Transcribe with Saaras';announce(j.error||'Transcription failed. Your audio is safe.');return}
+    clipTranscribed=true;pendingTranscript=j.transcript||'';pendingLang=j.language||'';pendingWords=(Array.isArray(j.words)&&j.words.length)?j.words:(j.rows||[])
     $('text').value=pendingTranscript;$('rev-text-wrap').hidden=false
     $('rev-transcribe-btn').textContent=r.headers.get('X-BolPotli-Cache')==='HIT'?'Loaded from cache':'Transcribed'
     refreshMode()
   }catch{$('rev-transcribe-btn').textContent='Transcribe with Saaras';announce('Network error.')}
 }
-$('rev-cancel-btn').onclick=()=>{if(confirm('Discard this recording?')){showView('library')}}
-$('rev-save-btn').onclick=async()=>{
+$('rev-download-btn').onclick=()=>{
   if(!pendingBlob)return
+  const mime=(pendingBlob.type||'audio/webm').split(';')[0]
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(pendingBlob)
+  a.download=($('rev-title').value.trim()||'recording')+'.'+(extMap[mime]||'webm')
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+$('rev-cancel-btn').onclick=()=>{if(confirm('Discard this recording?')){pendingMemoryId=null;showView('library')}}
+function setRevSaveFeedback(msg,kind=''){
+  const el=$('rev-save-feedback');if(!el)return
+  if(!msg){el.hidden=true;el.textContent='';el.className='inline-banner';return}
+  el.textContent=msg;el.className='inline-banner'+(kind?' '+kind:'');el.hidden=false
+}
+$('rev-save-btn').onclick=async()=>{
+  if(!pendingBlob||saveInFlight)return
+  saveInFlight=true
+  const btn=$('rev-save-btn')
+  btn.disabled=true
+  btn.textContent='Saving memory…'
+  setRevSaveFeedback('Saving memory…')
   const selLang=($('rec-lang')?.value)||''
   const dur=Number.isFinite($('review-audio').duration)&&$('review-audio').duration>0?Math.round($('review-audio').duration*1000):Math.round(activeElapsedMs)
   if(clientMode==='guest'){
-    const gid='guest_'+Date.now()+'_'+Math.random().toString(36).slice(2,8)
-    const rec={
-      id:gid,title:$('rev-title').value.trim()||'Untitled memory',
-      speaker_label:$('rev-speaker').value.trim()||'Unnamed speaker',
-      kind:$('rev-kind').value,language:pendingLang||selLang||'hi-IN',
-      transcript_text:($('text').value||pendingTranscript||'').trim(),
-      audio_blob:pendingBlob,mime_type:(pendingBlob.type||'audio/webm').split(';')[0],
-      byte_size:pendingBlob.size||0,duration_ms:dur,is_guest:true,
-      created_at:Date.now(),updated_at:Date.now(),
+    try{
+      const gid='guest_'+Date.now()+'_'+Math.random().toString(36).slice(2,8)
+      const rec={
+        id:gid,title:$('rev-title').value.trim()||'Untitled memory',
+        speaker_label:$('rev-speaker').value.trim()||'Unnamed speaker',
+        kind:$('rev-kind').value,language:pendingLang||selLang||'hi-IN',
+        transcript_text:($('text').value||pendingTranscript||'').trim(),
+        audio_blob:pendingBlob,mime_type:(pendingBlob.type||'audio/webm').split(';')[0],
+        byte_size:pendingBlob.size||0,duration_ms:dur,is_guest:true,
+        created_at:Date.now(),updated_at:Date.now(),
+      }
+      await GuestDB.save(rec)
+      setRevSaveFeedback('Saved locally in this browser.','ok')
+      announce('Saved locally in this browser (IndexedDB). Zero network uploads.')
+      await loadLibrary()
+      showView('library')
+    }finally{
+      saveInFlight=false;btn.disabled=false;btn.textContent='Save memory'
     }
-    await GuestDB.save(rec)
-    announce('Saved locally in this browser (IndexedDB). Zero network uploads.')
-    await loadLibrary()
-    showView('library')
     return
   }
-  const mr=await fetch('/v1/memories',{
-    method:'POST',headers:HDR_JSON,
-    body:JSON.stringify({
-      title:$('rev-title').value.trim()||'Untitled memory',
+  try{
+    let memId=pendingMemoryId
+    if(!memId){
+      const mr=await apiFetch('/v1/memories',{
+        method:'POST',headers:HDR_JSON,
+        body:JSON.stringify({
+          title:$('rev-title').value.trim()||'Untitled memory',
+          speaker_label:$('rev-speaker').value.trim()||'Unnamed speaker',
+          kind:$('rev-kind').value,language:pendingLang||selLang||'hi-IN',
+          selected_language:selLang,detected_language:pendingLang||'',
+          transcript_text:($('text').value||pendingTranscript||'').trim(),
+          transcript_source:clipTranscribed?'saaras':'manual',
+          words:pendingWords,
+        })
+      })
+      const mem=await mr.json().catch(()=>({}))
+      if(!mr.ok||!mem.id){
+        const msg=mem.error||'Could not save recording. Your audio is still available to download.'
+        setRevSaveFeedback(msg,'error');announce(msg)
+        return
+      }
+      memId=mem.id
+      pendingMemoryId=memId
+    }
+    btn.textContent='Uploading audio…';setRevSaveFeedback('Uploading audio…')
+    const mime=(pendingBlob.type||'audio/webm').split(';')[0]
+    const ar=await apiFetch('/v1/memories/'+memId+'/audio',{method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1','X-Duration-Ms':String(dur)},body:pendingBlob})
+    if(!ar.ok){
+      const aj=await ar.json().catch(()=>({}))
+      const msg=aj.error||'Audio upload failed. Click Save to retry attaching audio (no duplicate memory will be created).'
+      setRevSaveFeedback(msg,'error');announce(msg)
+      return
+    }
+    btn.textContent='Finishing…';setRevSaveFeedback('Finishing…')
+    if(fuTargetId){
+      await apiFetch('/v1/followups/'+fuTargetId+'/answer',{method:'POST',headers:HDR_JSON,body:JSON.stringify({answer_text:pendingTranscript||'Voice clarification attached',answer_memory_id:memId})})
+    }
+    pendingMemoryId=null
+    const savedSummary={
+      id:memId,title:$('rev-title').value.trim()||'Untitled memory',
       speaker_label:$('rev-speaker').value.trim()||'Unnamed speaker',
       kind:$('rev-kind').value,language:pendingLang||selLang||'hi-IN',
-      selected_language:selLang,detected_language:pendingLang||'',
-      transcript_text:($('text').value||pendingTranscript||'').trim(),
-      words:pendingWords,
-    })
-  })
-  const mem=await mr.json()
-  const mime=(pendingBlob.type||'audio/webm').split(';')[0]
-  await fetch('/v1/memories/'+mem.id+'/audio',{method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1','X-Duration-Ms':String(dur)},body:pendingBlob})
-  if(fuTargetId){
-    await fetch('/v1/followups/'+fuTargetId+'/answer',{method:'POST',headers:HDR_JSON,body:JSON.stringify({answer_text:pendingTranscript||'Voice clarification attached',answer_memory_id:mem.id})})
+      is_sample:false,has_audio:true,duration_ms:dur,approx_date:'Saved',
+      transcript_preview:($('text').value||pendingTranscript||'').trim().slice(0,140),
+      updated_at:Date.now(),
+    }
+    personalMems=[savedSummary,...personalMems.filter(x=>x.id!==memId)]
+    libCache={owner:currentCacheOwner(),ts:Date.now(),items:personalMems}
+    setRevSaveFeedback('Saved successfully.','ok')
+    renderLibrary()
+    openPersonal(memId,false)
+  }catch{
+    const msg='Network error while saving. Your unsaved recording is still available here.'
+    setRevSaveFeedback(msg,'error');announce(msg)
+  }finally{
+    saveInFlight=false;btn.disabled=false;btn.textContent='Save memory'
   }
-  await loadLibrary();openPersonal(mem.id,false)
+}
+
+// P0 Inline Follow-up Answer Dialog (never opens generic New Memory screen)
+function setFuaFeedback(msg,kind=''){
+  const el=$('fua-feedback');if(!el)return
+  if(!msg){el.hidden=true;el.textContent='';el.className='inline-banner';return}
+  el.textContent=msg;el.className='inline-banner'+(kind?' '+kind:'');el.hidden=false
+}
+function stopFuaMic(){
+  clearInterval(fuaTimer)
+  if(fuaStream){fuaStream.getTracks().forEach(t=>t.stop());fuaStream=null}
+  fuaRecActive=false
+  if($('fua-rec-btn'))$('fua-rec-btn').textContent='Start recording'
+}
+function setFuaMode(mode){
+  const isRec=(mode==='record')
+  $('fua-mode-record').setAttribute('aria-pressed',isRec?'true':'false')
+  $('fua-mode-type').setAttribute('aria-pressed',isRec?'false':'true')
+  $('fua-record-pane').hidden=!isRec
+}
+function openFollowupAnswerDialog(fu,mode='record'){
+  if(!currentMem||!fu)return
+  stopFuaMic()
+  if(fuaUrl){try{URL.revokeObjectURL(fuaUrl)}catch{};fuaUrl=null}
+  fuaBlob=null;fuaTranscript='';fuaLang='';fuaWords=[];fuaTranscribed=false;fuaPendingMemId=null;fuaElapsedMs=0
+  recordingContext={
+    mode:'followup_answer',
+    parentMemoryId:currentMem.id,
+    followupId:fu.id||null,
+    question:fu,
+    returnTab:activeTab,
+    returnPlaybackPosition:$('detail-audio')?.currentTime||0,
+  }
+  $('fua-parent-title').textContent='For: '+(currentMem.title||'Untitled memory')
+  $('fua-question').textContent=fu.hi+(fu.en?(' — '+fu.en):'')
+  $('fua-speaker').value=''
+  $('fua-speaker').placeholder=currentMem.speaker_label||'Same as original memory'
+  $('fua-text').value=fu.answer_text||''
+  $('fua-audio').hidden=true;$('fua-audio').removeAttribute('src')
+  $('fua-rerecord-btn').hidden=true
+  $('fua-timer').textContent='00:00'
+  $('fua-consent').checked=false
+  $('fua-transcribe-btn').disabled=true
+  $('fua-transcribe-btn').textContent='Transcribe with Saaras'
+  $('fua-save-btn').disabled=false;$('fua-save-btn').textContent='Save answer'
+  setFuaFeedback('')
+  setFuaMode(mode)
+  $('followup-answer-dialog').showModal()
+}
+$('fua-mode-record').onclick=()=>setFuaMode('record')
+$('fua-mode-type').onclick=()=>setFuaMode('type')
+$('fua-cancel-btn').onclick=()=>{
+  stopFuaMic()
+  recordingContext={mode:'new_memory',parentMemoryId:null,followupId:null,question:null,returnTab:null,returnPlaybackPosition:null}
+  $('followup-answer-dialog').close()
+}
+$('fua-listen-btn').onclick=async()=>{
+  const q=recordingContext.question;if(!q)return
+  const aa=$('assistant-audio')
+  if(!$('detail-audio').paused)$('detail-audio').pause()
+  $('fua-listen-btn').disabled=true;$('fua-listen-btn').textContent='Loading voice…'
+  try{
+    const r=await apiFetch('/v1/assistant/speak',{
+      method:'POST',headers:HDR_JSON,
+      body:JSON.stringify({text:q.hi,language:currentMem?.language||'hi-IN',memory_id:recordingContext.parentMemoryId})
+    })
+    const j=await r.json().catch(()=>({}))
+    if(!r.ok){setFuaFeedback(j.error||'Assistant voice unavailable.','error');return}
+    aa.src='data:'+(j.mime_type||'audio/wav')+';base64,'+j.audio_base64
+    await aa.play()
+  }catch{setFuaFeedback('Assistant voice unavailable.','error')}
+  finally{$('fua-listen-btn').disabled=false;$('fua-listen-btn').textContent='Listen to question'}
+}
+$('fua-rec-btn').onclick=async()=>{
+  if(fuaRecActive){fuaMediaRec?.stop();return}
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){setFuaFeedback('Microphone unavailable. Switch to Type answer.','error');return}
+  try{
+    fuaStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
+    const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t))
+    fuaMediaRec=new MediaRecorder(fuaStream,mime?{mimeType:mime}:{})
+    fuaChunks=[];fuaElapsedMs=0;fuaLastTick=performance.now()
+    fuaMediaRec.ondataavailable=e=>{if(e.data.size)fuaChunks.push(e.data)}
+    fuaMediaRec.onstop=()=>{
+      stopFuaMic()
+      const b=new Blob(fuaChunks,{type:fuaMediaRec.mimeType||'audio/webm'});fuaChunks=[]
+      if(b.size){
+        fuaBlob=b;fuaTranscribed=false;fuaPendingMemId=null
+        if(fuaUrl)URL.revokeObjectURL(fuaUrl)
+        fuaUrl=URL.createObjectURL(b)
+        $('fua-audio').src=fuaUrl;$('fua-audio').hidden=false
+        $('fua-rerecord-btn').hidden=false
+        $('fua-transcribe-btn').disabled=!apiConfigured||!$('fua-consent').checked
+      }
+    }
+    fuaMediaRec.start(500);fuaRecActive=true
+    $('fua-rec-btn').textContent='Stop recording'
+    fuaTimer=setInterval(()=>{
+      const now=performance.now();fuaElapsedMs+=now-fuaLastTick;fuaLastTick=now
+      const s=Math.floor(fuaElapsedMs/1000)
+      $('fua-timer').textContent='00:'+String(Math.min(25,s)).padStart(2,'0')
+      if(s>=25)fuaMediaRec?.stop()
+    },200)
+  }catch{stopFuaMic();setFuaFeedback('Microphone permission denied. Switch to Type answer.','error')}
+}
+$('fua-rerecord-btn').onclick=()=>{
+  stopFuaMic()
+  if(fuaUrl){try{URL.revokeObjectURL(fuaUrl)}catch{};fuaUrl=null}
+  fuaBlob=null;fuaTranscribed=false;fuaPendingMemId=null
+  $('fua-audio').hidden=true;$('fua-audio').removeAttribute('src')
+  $('fua-rerecord-btn').hidden=true;$('fua-timer').textContent='00:00'
+  $('fua-transcribe-btn').disabled=true
+}
+$('fua-consent').onchange=()=>{$('fua-transcribe-btn').disabled=fuaTranscribed||!apiConfigured||!$('fua-consent').checked||!fuaBlob}
+$('fua-transcribe-btn').onclick=async()=>{
+  if(fuaTranscribed||!apiConfigured||!fuaBlob||!$('fua-consent').checked)return
+  const kind=(fuaBlob.type||'audio/webm').split(';')[0]
+  $('fua-transcribe-btn').disabled=true;$('fua-transcribe-btn').textContent='Transcribing…'
+  try{
+    const r=await apiFetch('/transcribe',{method:'POST',headers:{'Content-Type':kind,'X-BolPotli':'1'},body:fuaBlob})
+    const j=await r.json().catch(()=>({}))
+    if(!r.ok){setFuaFeedback(j.error||'Transcription failed. Your audio is safe.','error');$('fua-transcribe-btn').disabled=false;$('fua-transcribe-btn').textContent='Transcribe with Saaras';return}
+    fuaTranscribed=true;fuaTranscript=j.transcript||'';fuaLang=j.language||'';fuaWords=(Array.isArray(j.words)&&j.words.length)?j.words:(j.rows||[])
+    if(!$('fua-text').value.trim())$('fua-text').value=fuaTranscript
+    $('fua-transcribe-btn').textContent='Transcribed'
+    refreshMode()
+  }catch{setFuaFeedback('Network error during transcription.','error');$('fua-transcribe-btn').disabled=false;$('fua-transcribe-btn').textContent='Transcribe with Saaras'}
+}
+$('fua-save-btn').onclick=async()=>{
+  if(fuaSaveInFlight||!recordingContext.parentMemoryId)return
+  const ansText=($('fua-text').value||fuaTranscript||'').trim()
+  if(!fuaBlob&&!ansText){setFuaFeedback('Record an answer or type a short note before saving.','error');return}
+  fuaSaveInFlight=true
+  $('fua-save-btn').disabled=true;$('fua-save-btn').textContent='Saving answer…'
+  try{
+    const parentId=recordingContext.parentMemoryId
+    const q=recordingContext.question||{}
+    const retTab=recordingContext.returnTab
+    const retPos=recordingContext.returnPlaybackPosition||0
+    const spk=($('fua-speaker').value||'').trim()||(currentMem?.speaker_label||'Unnamed speaker')
+    let fuId=recordingContext.followupId
+    if(!fuId){
+      const fr=await apiFetch('/v1/memories/'+encodeURIComponent(parentId)+'/followups',{
+        method:'POST',headers:HDR_JSON,
+        body:JSON.stringify({field_name:q.field||'clarification',question_text:q.hi||q.en||'Follow-up'})
+      })
+      const fj=await fr.json().catch(()=>({}))
+      if(!fr.ok||!fj.id){setFuaFeedback(fj.error||'Could not attach follow-up question.','error');return}
+      fuId=fj.id;recordingContext.followupId=fuId
+    }
+    let ansMemId=fuaPendingMemId
+    if(fuaBlob&&!ansMemId){
+      const mr=await apiFetch('/v1/memories',{
+        method:'POST',headers:HDR_JSON,
+        body:JSON.stringify({
+          title:'Answer: '+(q.field||'follow-up'),
+          speaker_label:spk,kind:'plain',
+          language:fuaLang||currentMem?.language||'hi-IN',
+          transcript_text:ansText||'Voice answer recorded',
+          transcript_source:fuaTranscribed?'saaras':'manual',
+          words:fuaWords,
+        })
+      })
+      const mj=await mr.json().catch(()=>({}))
+      if(!mr.ok||!mj.id){setFuaFeedback(mj.error||'Could not save answer audio record.','error');return}
+      ansMemId=mj.id;fuaPendingMemId=ansMemId
+    }
+    if(fuaBlob&&ansMemId){
+      $('fua-save-btn').textContent='Uploading answer audio…'
+      const mime=(fuaBlob.type||'audio/webm').split(';')[0]
+      const dur=Math.round(fuaElapsedMs||0)
+      const ar=await apiFetch('/v1/memories/'+ansMemId+'/audio',{method:'POST',headers:{'Content-Type':mime,'X-BolPotli':'1','X-Duration-Ms':String(dur)},body:fuaBlob})
+      if(!ar.ok){
+        const aj=await ar.json().catch(()=>({}))
+        setFuaFeedback(aj.error||'Answer audio upload failed. Click Save answer to retry.','error')
+        return
+      }
+    }
+    const sr=await apiFetch('/v1/followups/'+encodeURIComponent(fuId)+'/answer',{
+      method:'POST',headers:HDR_JSON,
+      body:JSON.stringify({answer_text:ansText||'Voice clarification attached',answer_memory_id:ansMemId})
+    })
+    const sj=await sr.json().catch(()=>({}))
+    if(!sr.ok){setFuaFeedback(sj.error||'Could not link answer to this memory.','error');return}
+    $('followup-answer-dialog').close()
+    recordingContext={mode:'new_memory',parentMemoryId:null,followupId:null,question:null,returnTab:null,returnPlaybackPosition:null}
+    await openPersonal(parentId,false,retTab)
+    const da=$('detail-audio')
+    if(da&&retPos>0){try{da.currentTime=retPos}catch{}}
+    setDetailFeedback('Answer saved inside this memory.','ok')
+    announce('Answer saved inside this memory.')
+  }catch{setFuaFeedback('Network error while saving answer. Your recording is preserved.','error')}
+  finally{fuaSaveInFlight=false;$('fua-save-btn').disabled=false;$('fua-save-btn').textContent='Save answer'}
 }
 
 // Guest browser-only IndexedDB store (survives browser refresh & restart)
 const GUEST_MODE_KEY='bolpotli_client_mode'
-const AUTH_SESSION_KEY='bolpotli_auth_session'
 let clientMode=localStorage.getItem(GUEST_MODE_KEY)||'local'
 let supabaseCfg={url:'',anonKey:'',configured:false}
-let authSession=null
-try{authSession=JSON.parse(localStorage.getItem(AUTH_SESSION_KEY)||'null')}catch{authSession=null}
+let authSession=readStoredSession()
 
 const GuestDB={
   name:'BolPotliGuestDB',
@@ -1834,16 +2639,17 @@ $('auth-signout-btn').onclick=async()=>{
   authSession=null
   localStorage.removeItem(AUTH_SESSION_KEY)
   personalMems=[];currentMem=null;pendingBlob=null
+  invalidateLibCache()
   revokeDetailObjectUrl()
   updateAuthUI()
-  await loadLibrary()
+  await loadLibrary(true)
   showView('library')
   announce('Signed out and cleared in-memory session data.')
 }
 $('auth-migrate-btn').onclick=async()=>{
   if(!authSession?.access_token)return
   if(!confirm('Upload your local guest recordings to your private Supabase cloud account? Nothing is uploaded without this confirmation.'))return
-  const r=await fetch('/v1/migrate/local-to-cloud',{
+  const r=await apiFetch('/v1/migrate/local-to-cloud',{
     method:'POST',
     headers:{...HDR_JSON,'Authorization':'Bearer '+authSession.access_token},
     body:JSON.stringify({consent:true}),
@@ -1852,22 +2658,16 @@ $('auth-migrate-btn').onclick=async()=>{
   $('auth-note-line').textContent=r.ok?`Migrated ${j.objects_uploaded||0} object(s).`:(j.error||'Cloud migration unavailable.')
 }
 
-// Restore Supabase session hash if redirected back from OAuth / magic link
+// Restore complete Supabase session hash (including refresh_token) if redirected back from OAuth / magic link
 if(window.location.hash&&window.location.hash.includes('access_token=')){
   const hp=new URLSearchParams(window.location.hash.slice(1))
   const tok=hp.get('access_token')
+  const rtok=hp.get('refresh_token')||''
   const exp=Number(hp.get('expires_in')||3600)
   if(tok){
-    authSession={access_token:tok,expires_at:Date.now()+exp*1000,user:{email:'Verified user'}}
-    localStorage.setItem(AUTH_SESSION_KEY,JSON.stringify(authSession))
+    saveStoredSession({access_token:tok,refresh_token:rtok,expires_at:Date.now()+exp*1000,user:{email:'Verified user'}})
     history.replaceState(null,'',window.location.pathname)
   }
-}
-// Handle expired sessions safely
-if(authSession?.expires_at&&Date.now()>authSession.expires_at){
-  authSession=null
-  localStorage.removeItem(AUTH_SESSION_KEY)
-  announce('Your session expired. Sign in again to access cloud recordings.')
 }
 
 // Accessible Delete Confirmation Dialog
@@ -1904,7 +2704,7 @@ $('del-confirm-btn').onclick=async()=>{
     else showView('library')
     return
   }
-  const r=await fetch('/v1/memories/'+target.id+'/delete',{method:'POST',headers:HDR_JSON,body:JSON.stringify({delete_linked_followups:delFu})})
+  const r=await apiFetch('/v1/memories/'+target.id+'/delete',{method:'POST',headers:HDR_JSON,body:JSON.stringify({delete_linked_followups:delFu})})
   const j=await r.json().catch(()=>({}))
   if(j.status==='pending_cleanup'){
     announce('Deletion queued: some cloud files are still pending cleanup.')
@@ -1920,7 +2720,6 @@ $('del-confirm-btn').onclick=async()=>{
   if(!$('view-settings').hidden)await loadStoragePrivacy()
   else showView('library')
 }
-if($('detail-delete-btn'))$('detail-delete-btn').onclick=()=>{if(currentMem&&!currentMem.is_sample)openDeleteDialog(currentMem)}
 
 // Storage & Privacy settings
 const fmtBytes=b=>{const n=Number(b||0);if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB'}
@@ -1948,15 +2747,29 @@ async function loadStoragePrivacy(){
   }
   try{
     const [sumR,memR,grR]=await Promise.all([
-      fetch('/v1/storage/summary'),
-      fetch('/v1/memories?samples=0&sort=size_desc'),
-      fetch('/v1/grants'),
+      apiFetch('/v1/storage/summary'),
+      apiFetch('/v1/memories?samples=0&sort=size_desc'),
+      apiFetch('/v1/grants'),
     ])
+    if(!sumR.ok||!memR.ok||!grR.ok){
+      $('storage-mode-line').textContent='Storage summary unavailable'
+      $('storage-usage-line').textContent='Could not verify storage statistics right now.'
+      const st=$('sp-status-line');st.replaceChildren()
+      st.append('Check your connection or sign in again. ')
+      const retry=document.createElement('button');retry.type='button';retry.className='btn-link';retry.textContent='Retry'
+      retry.onclick=()=>loadStoragePrivacy();st.append(retry)
+      return
+    }
     const sum=await sumR.json(),mems=(await memR.json()).memories||[],grants=(await grR.json()).grants||[]
-    $('storage-mode-line').textContent=`Storage mode: ${sum.storage_mode||'local'} · ${sum.recording_count||0} recordings · ${sum.active_grants||0} active share links`+((sum.pending_deletion_jobs||0)?` · ${sum.pending_deletion_jobs} deletion job(s) pending`:'')
+    const extraParts=[]
+    if(sum.linked_answer_count>0)extraParts.push(`${sum.linked_answer_count} linked answer${sum.linked_answer_count===1?'':'s'}`)
+    if(sum.text_only_count>0)extraParts.push(`${sum.text_only_count} text-only`)
+    const extraStr=extraParts.length?(' · '+extraParts.join(' · ')):''
+    $('storage-mode-line').textContent=`Storage mode: ${sum.storage_mode||'local'} · ${sum.recording_count||0} recordings${extraStr} · ${sum.active_grants||0} active share links`+((sum.pending_deletion_jobs||0)?` · ${sum.pending_deletion_jobs} deletion job(s) pending`:'')
     $('storage-usage-line').textContent=`${fmtBytes(sum.total_bytes)} used of ${fmtBytes(sum.quota_bytes)} (${sum.percent_used||0}%)`
     $('storage-bar-wrap').setAttribute('aria-valuenow',String(Math.round(sum.percent_used||0)))
     $('storage-bar-fill').style.width=(sum.percent_used||0)+'%'
+    $('sp-status-line').textContent=''
 
     const mBox=$('sp-recordings-list');mBox.replaceChildren()
     if(!mems.length){const p=document.createElement('p');p.className='meta-line';p.textContent='No personal recordings yet.';mBox.append(p)}
@@ -1972,7 +2785,7 @@ async function loadStoragePrivacy(){
     for(const g of grants){
       const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--divider)'
       const info=document.createElement('span');info.style.fontSize='14px';info.textContent=`${g.memory_title||'Recording'} → ${g.recipient_label}`
-      const rev=document.createElement('button');rev.type='button';rev.className='btn-outline';rev.style.minHeight='36px';rev.textContent='Revoke';rev.onclick=async()=>{await fetch('/v1/grants/'+g.id,{method:'DELETE',headers:HDR});await loadStoragePrivacy()}
+      const rev=document.createElement('button');rev.type='button';rev.className='btn-outline';rev.style.minHeight='36px';rev.textContent='Revoke';rev.onclick=async()=>{await apiFetch('/v1/grants/'+g.id,{method:'DELETE',headers:HDR});await loadStoragePrivacy()}
       row.append(info,rev);gBox.append(row)
     }
   }catch{$('sp-status-line').textContent='Could not load storage summary.'}
@@ -1992,20 +2805,20 @@ $('sp-export-btn').onclick=async()=>{
     return
   }
   $('sp-status-line').textContent='Preparing archive export…'
-  const r=await fetch('/v1/export?audio=1')
+  const r=await apiFetch('/v1/export?audio=1')
   const blob=new Blob([await r.text()],{type:'application/json'})
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='bolpotli-archive.json';a.click()
   $('sp-status-line').textContent='Archive exported with original playable audio.'
 }
 $('sp-clear-cache-btn').onclick=async()=>{
-  const r=await fetch('/v1/cache/clear',{method:'POST',headers:HDR_JSON,body:'{}'})
+  const r=await apiFetch('/v1/cache/clear',{method:'POST',headers:HDR_JSON,body:'{}'})
   const j=await r.json()
   $('sp-status-line').textContent=`Cleared cache (AI: ${j.ai_cache_removed||0}, STT: ${j.stt_cache_removed||0}, TTS: ${j.tts_cache_removed||0}).`
   loadStoragePrivacy()
 }
 $('sp-revoke-all-btn').onclick=async()=>{
   if(!confirm('Revoke all active shared links immediately?'))return
-  const r=await fetch('/v1/grants/revoke-all',{method:'POST',headers:HDR_JSON,body:'{}'})
+  const r=await apiFetch('/v1/grants/revoke-all',{method:'POST',headers:HDR_JSON,body:'{}'})
   const j=await r.json()
   $('sp-status-line').textContent=`Revoked ${j.revoked_count||0} shared link(s).`
   loadStoragePrivacy()
@@ -2019,7 +2832,7 @@ $('sp-delete-all-btn').onclick=async()=>{
     $('sp-status-line').textContent='All guest IndexedDB recordings deleted.'
     loadLibrary();loadStoragePrivacy();return
   }
-  const r=await fetch('/v1/memories/delete-all',{method:'POST',headers:HDR_JSON,body:JSON.stringify({confirm:conf})})
+  const r=await apiFetch('/v1/memories/delete-all',{method:'POST',headers:HDR_JSON,body:JSON.stringify({confirm:conf})})
   const j=await r.json()
   $('sp-status-line').textContent=r.ok?`Deleted ${j.deleted_count||0} recording(s).`:(j.error||'Cancelled.')
   loadLibrary();loadStoragePrivacy()
@@ -2027,15 +2840,15 @@ $('sp-delete-all-btn').onclick=async()=>{
 $('sp-delete-account-btn').onclick=async()=>{
   const conf=prompt('Recent authentication required. Type DELETE MY ACCOUNT to permanently delete all data and revoke access:')
   if(!conf)return
-  const r=await fetch('/v1/account/delete',{method:'POST',headers:{...HDR_JSON,'X-Reauth-Confirmed':'1'},body:JSON.stringify({confirm:conf})})
+  const r=await apiFetch('/v1/account/delete',{method:'POST',headers:{...HDR_JSON,'X-Reauth-Confirmed':'1'},body:JSON.stringify({confirm:conf})})
   const j=await r.json()
   $('sp-status-line').textContent=r.ok?'Account data deleted and all links revoked.':(j.error||'Cancelled.')
   loadLibrary();loadStoragePrivacy()
 }
 
-// Boot cleanly to Library Home (zero paid calls)
-refreshMode()
-loadLibrary()
+// Boot cleanly to Library Home (wait for mode & auth restoration before library fetch; zero paid calls)
+modeReadyPromise=refreshMode()
+modeReadyPromise.then(()=>loadLibrary())
 </script>
 </body>
 </html>

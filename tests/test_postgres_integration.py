@@ -32,6 +32,45 @@ class TestPostgresSQLTranslation(unittest.TestCase):
         self.assertEqual(pg.count("%s"), 1)
 
 
+    def test_translates_boolean_integer_literals(self):
+        pg = translate_sql_for_postgres("SELECT * FROM memories WHERE is_sample = 0 AND stale=1")
+        self.assertIn("is_sample = false", pg)
+        self.assertIn("stale = true", pg)
+
+    def test_cloud_startup_does_not_seed_local_samples_and_serves_static_samples(self):
+        import tempfile
+        from pathlib import Path
+        from bolpotli.sarvam import SarvamClient
+        from bolpotli.service import BolPotliService
+        from bolpotli.storage import LocalBlobStore
+
+        class ReadOnlyPgStub:
+            backend_name = "postgresql"
+
+            def execute(self, sql, params=(), **kw):
+                raise AssertionError(f"Unexpected DB mutation during cloud startup: {sql}")
+
+            def query_one(self, sql, params=(), **kw):
+                return None
+
+            def query_all(self, sql, params=(), **kw):
+                return []
+
+            @staticmethod
+            def loads_json(val, default):
+                return default
+
+        with tempfile.TemporaryDirectory() as tmp:
+            svc = BolPotliService(ReadOnlyPgStub(), LocalBlobStore(Path(tmp)), SarvamClient(""))
+            samples = svc.list_memories(owner_id="00000000-0000-0000-0000-000000000001", include_samples=True)
+            self.assertTrue(any(m["id"] == "sample_aloo_chokha" and m["is_sample"] for m in samples))
+            detail = svc.get_memory("sample_aloo_chokha", owner_id="00000000-0000-0000-0000-000000000001")
+            self.assertTrue(detail["is_sample"])
+            self.assertEqual(detail["title"], "Aloo chokha")
+            search = svc.search("mustard oil", owner_id="00000000-0000-0000-0000-000000000001", include_samples=True)
+            self.assertIn(search["status"], ("supported", "ambiguous"))
+
+
 @unittest.skipUnless(
     HAS_PSYCOPG
     and os.environ.get("BOLPOTLI_RUN_LIVE_PG_TESTS") == "1"

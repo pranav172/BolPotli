@@ -14,6 +14,7 @@ from typing import Any
 from .config import ALLOWED_LLM_MODELS, ALLOWED_MIME, get_llm_model
 from .evidence import build_phrases, ingest_words, legacy_phrases_from_raw, split_action_clauses, validate_evidence_span
 from .languages import get_bulbul_speaker, is_supported_language
+from .perf import get_tracker
 
 
 class ProviderError(Exception):
@@ -92,7 +93,11 @@ class SarvamClient:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 data = json.load(resp)
-            return data, int((time.monotonic() - t0) * 1000)
+            lat_ms = int((time.monotonic() - t0) * 1000)
+            tr = get_tracker()
+            if tr is not None:
+                tr.provider_ms += lat_ms
+            return data, lat_ms
         except urllib.error.HTTPError as e:
             msg, retryable = _friendly_http_error(e.code)
             raise ProviderError(e.code, f"Sarvam HTTP {e.code}. {msg}", retryable) from e
@@ -119,6 +124,9 @@ class SarvamClient:
             raise ProviderError(502, "Transcription unavailable. Keep your original and try later.", True) from e
 
         latency_ms = int((time.monotonic() - t0) * 1000)
+        tr = get_tracker()
+        if tr is not None:
+            tr.provider_ms += latency_ms
         transcript = j.get("transcript") or ""
         raw_words = j.get("words") or []
         words = ingest_words(raw_words, transcript)

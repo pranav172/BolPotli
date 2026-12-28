@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .config import get_supabase_config, supabase_key_headers
+from .perf import get_tracker
 
 _SAFE_LOCAL_KEY = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,120}$")
 _SAFE_SCOPED_KEY = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,200}$")
@@ -96,6 +98,35 @@ class LocalBlobStore:
         return None
 
 
+def normalize_mime_type(mime_type: str) -> str:
+    """Strip codec parameters (e.g. 'audio/webm;codecs=opus' -> 'audio/webm')."""
+    base = (mime_type or "").split(";", 1)[0].strip().lower()
+    return base or "application/octet-stream"
+
+
+def _parse_supabase_http_error(err: urllib.error.HTTPError) -> str:
+    """Read and sanitize Supabase Storage HTTPError JSON body without leaking secrets."""
+    try:
+        raw = err.read().decode("utf-8", errors="replace")
+    except Exception:
+        return ""
+    if not raw:
+        return ""
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            parts = []
+            for k in ("statusCode", "error", "code", "message"):
+                v = data.get(k)
+                if v is not None and str(v).strip():
+                    parts.append(f"{k}={str(v).strip()[:120]}")
+            if parts:
+                return ", ".join(parts)
+    except Exception:
+        pass
+    return raw.strip().replace("\n", " ")[:180]
+
+
 class SupabaseStorageAdapter:
     """Private Supabase Storage adapter using server-side service role credentials only.
 
@@ -115,9 +146,10 @@ class SupabaseStorageAdapter:
         return bool(self.url and self.service_role_key)
 
     def _validate_key(self, key: str) -> str:
-        if not key or ".." in key or key.startswith("/") or not _SAFE_SCOPED_KEY.match(key):
+        clean = (key or "").replace("\\", "/")
+        if not clean or ".." in clean or clean.startswith("/") or not _SAFE_SCOPED_KEY.match(clean):
             raise ValueError("Invalid owner-scoped object key")
-        return key
+        return clean
 
     def _headers(self, content_type: str | None = None) -> dict[str, str]:
         if not self.configured:
@@ -129,16 +161,27 @@ class SupabaseStorageAdapter:
             raise ValueError("Cannot store empty audio bytes")
         clean = self._validate_key(key)
         bkt = bucket or self.default_bucket
+        if clean.startswith(f"{bkt}/"):
+            clean = clean[len(bkt) + 1 :]
+        norm_mime = normalize_mime_type(mime_type)
         checksum = hashlib.sha256(data).hexdigest()
         endpoint = f"{self.url}/storage/v1/object/{urllib.parse.quote(bkt, safe='')}/{urllib.parse.quote(clean, safe='/')}"
-        hdrs = self._headers(mime_type)
+        hdrs = self._headers(norm_mime)
         hdrs["x-upsert"] = "false"
+        hdrs["Content-Length"] = str(len(data))
         req = urllib.request.Request(endpoint, data=data, headers=hdrs, method="POST")
         try:
+            t_st = time.perf_counter()
             with urllib.request.urlopen(req, timeout=20):
+                tr = get_tracker()
+                if tr is not None:
+                    tr.storage_ms += (time.perf_counter() - t_st) * 1000.0
                 return checksum, len(data)
         except urllib.error.HTTPError as e:
-            raise StorageError(f"http_{e.code}", f"Cloud upload failed (HTTP {e.code}).", retryable=e.code >= 500) from e
+            detail = _parse_supabase_http_error(e)
+            print(f"[BolPotli] Storage upload HTTP {e.code} bucket={bkt} mime={norm_mime} detail={detail}", flush=True)
+            msg = f"Cloud upload failed (HTTP {e.code})" + (f": {detail}" if detail else ".")
+            raise StorageError(f"http_{e.code}", msg, retryable=e.code >= 500) from e
         except Exception as e:
             raise StorageError("network_error", "Cloud storage unreachable during upload.", retryable=True) from e
 
@@ -148,12 +191,19 @@ class SupabaseStorageAdapter:
         endpoint = f"{self.url}/storage/v1/object/authenticated/{urllib.parse.quote(bkt, safe='')}/{urllib.parse.quote(clean, safe='/')}"
         req = urllib.request.Request(endpoint, headers=self._headers(), method="GET")
         try:
+            t_st = time.perf_counter()
             with urllib.request.urlopen(req, timeout=20) as resp:
-                return resp.read()
+                out = resp.read()
+            tr = get_tracker()
+            if tr is not None:
+                tr.storage_ms += (time.perf_counter() - t_st) * 1000.0
+            return out
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 raise FileNotFoundError(f"Asset not found: {clean}") from e
-            raise StorageError(f"http_{e.code}", f"Cloud download failed (HTTP {e.code}).", retryable=e.code >= 500) from e
+            detail = _parse_supabase_http_error(e)
+            msg = f"Cloud download failed (HTTP {e.code})" + (f": {detail}" if detail else ".")
+            raise StorageError(f"http_{e.code}", msg, retryable=e.code >= 500) from e
         except Exception as e:
             raise StorageError("network_error", "Cloud storage unreachable during download.", retryable=True) from e
 

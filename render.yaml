@@ -2,6 +2,7 @@ services:
   - type: web
     name: bolpotli
     runtime: python
+    region: frankfurt
     plan: free
     buildCommand: pip install -r requirements-cloud.txt
     startCommand: python server.py
@@ -9,10 +10,16 @@ services:
     envVars:
       - key: BOLPOTLI_STORAGE_MODE
         value: guest
+      - key: BOLPOTLI_NON_INTERACTIVE
+        value: "1"
       - key: BOLPOTLI_BIND_HOST
         value: 0.0.0.0
+      - key: BOLPOTLI_PUBLIC_HOST
+        sync: false
       - key: BOLPOTLI_ALLOWED_ORIGIN
         sync: false
+      - key: BOLPOTLI_LLM_MODEL
+        value: sarvam-105b
       - key: BOLPOTLI_DAILY_BUDGET_INR
         value: "50.0"
       - key: BOLPOTLI_USER_DAILY_BUDGET_INR
@@ -22,6 +29,8 @@ services:
       - key: SARVAM_API_KEY
         sync: false
       - key: DATABASE_URL
+        sync: false
+      - key: BOLPOTLI_WORKER_DATABASE_URL
         sync: false
       - key: SUPABASE_URL
         sync: false

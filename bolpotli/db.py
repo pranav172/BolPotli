@@ -1,12 +1,15 @@
 """SQLite persistence layer for BolPotli (revisions, word IDs, grants, audit)."""
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import threading
 import time
 from pathlib import Path
 from typing import Any
+
+from .perf import get_tracker
 
 SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -148,6 +151,7 @@ CREATE TABLE IF NOT EXISTS ai_cache (
 
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     idem_key TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL DEFAULT 'local',
     endpoint TEXT NOT NULL,
     response_json TEXT NOT NULL,
     status_code INTEGER NOT NULL DEFAULT 200,
@@ -269,29 +273,56 @@ class Database:
                 self._conn.execute("ALTER TABLE deletion_jobs ADD COLUMN next_retry_at INTEGER NOT NULL DEFAULT 0")
             if "max_attempts" not in dj_cols:
                 self._conn.execute("ALTER TABLE deletion_jobs ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 8")
+            ik_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(idempotency_keys)").fetchall()}
+            if "owner_id" not in ik_cols:
+                self._conn.execute("ALTER TABLE idempotency_keys ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'local'")
             self._conn.commit()
 
     def close(self) -> None:
         with self._lock:
             self._conn.close()
 
-    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> sqlite3.Cursor:
+    @contextlib.contextmanager
+    def session(self, owner_id: str | None = None):
+        """Parity context manager with PostgresDatabase.session()."""
+        tracker = get_tracker()
+        if tracker is not None:
+            tracker.transactions += 1
+            tracker.connections += 1
+        yield self._conn
+
+    def execute(self, sql: str, params: tuple[Any, ...] = (), *, owner_id: str | None = None) -> sqlite3.Cursor:
+        tracker = get_tracker()
+        t0 = time.perf_counter()
         with self._lock:
             cur = self._conn.execute(sql, params)
             self._conn.commit()
-            return cur
+        if tracker is not None:
+            tracker.db_ms += (time.perf_counter() - t0) * 1000.0
+            tracker.queries += 1
+        return cur
 
-    def query_one(self, sql: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
+    def query_one(self, sql: str, params: tuple[Any, ...] = (), *, owner_id: str | None = None) -> dict[str, Any] | None:
+        tracker = get_tracker()
+        t0 = time.perf_counter()
         with self._lock:
             row = self._conn.execute(sql, params).fetchone()
-            return dict(row) if row else None
+        if tracker is not None:
+            tracker.db_ms += (time.perf_counter() - t0) * 1000.0
+            tracker.queries += 1
+        return dict(row) if row else None
 
-    def query_all(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+    def query_all(self, sql: str, params: tuple[Any, ...] = (), *, owner_id: str | None = None) -> list[dict[str, Any]]:
+        tracker = get_tracker()
+        t0 = time.perf_counter()
         with self._lock:
             rows = self._conn.execute(sql, params).fetchall()
-            return [dict(r) for r in rows]
+        if tracker is not None:
+            tracker.db_ms += (time.perf_counter() - t0) * 1000.0
+            tracker.queries += 1
+        return [dict(r) for r in rows]
 
-    def transaction(self, fn):
+    def transaction(self, fn, *, owner_id: str | None = None):
         with self._lock:
             try:
                 cur = self._conn.cursor()

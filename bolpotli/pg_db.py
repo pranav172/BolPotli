@@ -10,11 +10,15 @@ Isolation notes:
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import re
+import time
 from contextlib import contextmanager
 from typing import Any
+
+from .perf import get_tracker
 
 try:
     import psycopg
@@ -74,6 +78,10 @@ def translate_sql_for_postgres(sql: str) -> str:
 
     out = out.replace(", rowid DESC", "")
     out = out.replace("rowid DESC", "created_at DESC")
+    # Convert SQLite integer boolean literals to PostgreSQL booleans
+    for col in ("is_sample", "stale", "approved", "granted"):
+        out = re.sub(rf"\b{col}\s*=\s*0\b", f"{col} = false", out)
+        out = re.sub(rf"\b{col}\s*=\s*1\b", f"{col} = true", out)
     # Convert ? placeholders outside single-quoted string literals to %s
     result: list[str] = []
     in_quote = False
@@ -98,13 +106,21 @@ class _PgCursorAdapter:
 
     def __init__(self, cur: Any):
         self._cur = cur
+        try:
+            self._rowcount = int(cur.rowcount) if cur.rowcount is not None and cur.rowcount >= 0 else 0
+        except Exception:
+            self._rowcount = 0
 
     @property
     def rowcount(self) -> int:
-        return int(self._cur.rowcount or 0)
+        return self._rowcount
 
     def execute(self, sql: str, params: tuple[Any, ...] = ()):
         self._cur.execute(translate_sql_for_postgres(sql), params)
+        try:
+            self._rowcount = int(self._cur.rowcount) if self._cur.rowcount is not None and self._cur.rowcount >= 0 else 0
+        except Exception:
+            self._rowcount = 0
         return self
 
     def fetchone(self):
@@ -117,6 +133,11 @@ class _PgCursorAdapter:
 
     def fetchall(self):
         return self._cur.fetchall()
+
+
+_ACTIVE_SESSION: contextvars.ContextVar[tuple[Any, str | None] | None] = contextvars.ContextVar(
+    "bolpotli_pg_session", default=None
+)
 
 
 class PostgresDatabase:
@@ -138,48 +159,102 @@ class PostgresDatabase:
             conninfo=dsn,
             min_size=min_size,
             max_size=max_size,
+            timeout=15.0,
             kwargs={"row_factory": dict_row},
             open=True,
         )
 
     @contextmanager
-    def _scoped_conn(self, owner_id: str | None = None):
+    def session(self, owner_id: str | None = None):
+        """Reuse one pooled connection and one transaction across multiple DB calls.
+
+        Guarantees:
+        - One checkout, one transaction, one transaction-local set_config('app.owner_id', ...).
+        - Fails closed if a nested session attempts to switch owner_id.
+        - Never leaks owner context across pooled connections.
+        """
+        existing = _ACTIVE_SESSION.get()
+        if existing is not None:
+            conn, active_owner = existing
+            if owner_id is not None and active_owner is not None and str(owner_id) != str(active_owner):
+                raise RuntimeError("Cannot switch owner_id inside an active database session.")
+            yield conn
+            return
+
+        tracker = get_tracker()
+        t_pool = time.perf_counter()
         with self._pool.connection() as conn:
+            if tracker is not None:
+                tracker.pool_wait_ms += (time.perf_counter() - t_pool) * 1000.0
+                tracker.connections += 1
+                tracker.transactions += 1
+            token = _ACTIVE_SESSION.set((conn, owner_id))
             try:
                 if owner_id:
+                    t_owner = time.perf_counter()
                     with conn.cursor() as cur:
-                        cur.execute("SELECT set_config('app.owner_id', %s, true)", (owner_id,))
-                        cur.execute("SELECT set_config('request.jwt.claim.sub', %s, true)", (owner_id,))
+                        cur.execute(
+                            "SELECT pg_catalog.set_config('app.owner_id', %s, true), "
+                            "pg_catalog.set_config('request.jwt.claim.sub', %s, true)",
+                            (owner_id, owner_id),
+                        )
+                    if tracker is not None:
+                        tracker.owner_setup_ms += (time.perf_counter() - t_owner) * 1000.0
+                        tracker.queries += 1
                 yield conn
                 conn.commit()
             except Exception:
                 conn.rollback()
                 raise
+            finally:
+                _ACTIVE_SESSION.reset(token)
+
+    @contextmanager
+    def _scoped_conn(self, owner_id: str | None = None):
+        with self.session(owner_id=owner_id) as conn:
+            yield conn
 
     def close(self) -> None:
         self._pool.close()
 
     def execute(self, sql: str, params: tuple[Any, ...] = (), *, owner_id: str | None = None) -> _PgCursorAdapter:
         pg_sql = translate_sql_for_postgres(sql)
+        tracker = get_tracker()
         with self._scoped_conn(owner_id) as conn:
+            t0 = time.perf_counter()
             with conn.cursor() as cur:
                 cur.execute(pg_sql, params)
-                return _PgCursorAdapter(cur)
+                adapter = _PgCursorAdapter(cur)
+            if tracker is not None:
+                tracker.db_ms += (time.perf_counter() - t0) * 1000.0
+                tracker.queries += 1
+            return adapter
 
     def query_one(self, sql: str, params: tuple[Any, ...] = (), *, owner_id: str | None = None) -> dict[str, Any] | None:
         pg_sql = translate_sql_for_postgres(sql)
+        tracker = get_tracker()
         with self._scoped_conn(owner_id) as conn:
+            t0 = time.perf_counter()
             with conn.cursor() as cur:
                 cur.execute(pg_sql, params)
                 row = cur.fetchone()
-                return dict(row) if row else None
+            if tracker is not None:
+                tracker.db_ms += (time.perf_counter() - t0) * 1000.0
+                tracker.queries += 1
+            return dict(row) if row else None
 
     def query_all(self, sql: str, params: tuple[Any, ...] = (), *, owner_id: str | None = None) -> list[dict[str, Any]]:
         pg_sql = translate_sql_for_postgres(sql)
+        tracker = get_tracker()
         with self._scoped_conn(owner_id) as conn:
+            t0 = time.perf_counter()
             with conn.cursor() as cur:
                 cur.execute(pg_sql, params)
-                return [dict(r) for r in cur.fetchall()]
+                rows = [dict(r) for r in cur.fetchall()]
+            if tracker is not None:
+                tracker.db_ms += (time.perf_counter() - t0) * 1000.0
+                tracker.queries += 1
+            return rows
 
     def transaction(self, fn, *, owner_id: str | None = None):
         with self._scoped_conn(owner_id) as conn:

@@ -30,7 +30,8 @@ This repository ships a ready-to-use `render.yaml` Blueprint. It supports **two*
 | `BOLPOTLI_NON_INTERACTIVE` | `1` | `1` | Prevents stdin key prompt |
 | `BOLPOTLI_STORAGE_MODE` | `guest` | `cloud` | `local` / `guest` / `cloud` |
 | `BOLPOTLI_ALLOWED_ORIGIN` | Optional | **Yes** | Exact HTTPS origin (e.g. `https://bolpotli.onrender.com`) |
-| `DATABASE_URL` | No | **Yes** | Restricted PostgreSQL role DSN (do not commit) |
+| `DATABASE_URL` | No | **Yes** | Restricted `bolpotli_app` PostgreSQL role DSN (do not commit) |
+| `BOLPOTLI_WORKER_DATABASE_URL` | No | **Yes** | Restricted `bolpotli_deletion_worker` PostgreSQL role DSN |
 | `SUPABASE_URL` | No | **Yes** | Supabase project URL |
 | `SUPABASE_ANON_KEY` | No | **Yes** | Public anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | No | **Yes** | **Server-only**; never expose in browser |
@@ -50,6 +51,7 @@ This repository ships a ready-to-use `render.yaml` Blueprint. It supports **two*
 4. Run SQL migrations in order:
    - `supabase/migrations/001_bolpotli_schema.sql`
    - `supabase/migrations/002_storage_policies.sql`
+   - `supabase/migrations/003_cloud_schema_completion.sql`
 5. Verify all 3 buckets (`bolpotli-originals`, `bolpotli-followups`, `bolpotli-imports`) have `public = false`.
 
 ---

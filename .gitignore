@@ -21,9 +21,12 @@ tmp/
 
 # Private local archive (SQLite DB and original audio blobs)
 data/
+pgdata/
+bolpotli_pg_*/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite*
 
 # Python
 __pycache__/

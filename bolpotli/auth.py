@@ -4,7 +4,9 @@ Never trusts owner_id supplied in request bodies or query parameters.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -12,6 +14,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .config import get_storage_mode, get_supabase_config, supabase_key_headers
+from .perf import get_tracker
 
 
 class AuthError(Exception):
@@ -52,14 +55,24 @@ def make_owner_scoped_key(owner_id: str, random_id: str, ext: str) -> str:
 class AuthVerifier:
     """Verifies bearer tokens against Supabase Auth on the server side."""
 
-    def __init__(self, token_verifier: Callable[[str], AuthenticatedUser] | None = None):
+    def __init__(self, token_verifier: Callable[[str], AuthenticatedUser] | None = None, cache_ttl_seconds: int = 60):
         self._custom_verifier = token_verifier
+        self._cache_ttl = max(0, cache_ttl_seconds)
+        self._token_cache: dict[str, tuple[float, AuthenticatedUser]] = {}
+        self._cache_lock = threading.Lock()
 
     def verify_supabase_token(self, token: str) -> AuthenticatedUser:
         if not token:
             raise AuthError(401, "auth_required", "Sign in required for cloud access.")
         if self._custom_verifier is not None:
             return self._custom_verifier(token)
+        # Short-TTL in-memory cache of verified tokens cuts remote Supabase round-trips
+        now = time.monotonic()
+        th = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        with self._cache_lock:
+            hit = self._token_cache.get(th)
+            if hit and hit[0] > now:
+                return hit[1]
         cfg = get_supabase_config()
         if not cfg["url"] or not cfg["anon_key"]:
             raise AuthError(503, "supabase_not_configured", "Supabase Auth is not configured on this server.")
@@ -72,8 +85,12 @@ class AuthVerifier:
             method="GET",
         )
         try:
+            t_auth = time.perf_counter()
             with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.load(resp)
+            tr = get_tracker()
+            if tr is not None:
+                tr.auth_ms += (time.perf_counter() - t_auth) * 1000.0
         except urllib.error.HTTPError as e:
             raise AuthError(401, "invalid_token", "Session expired or invalid. Please sign in again.") from e
         except Exception as e:
@@ -91,7 +108,7 @@ class AuthVerifier:
                 auth_ms = int(dt.timestamp() * 1000)
             except Exception:
                 auth_ms = None
-        return AuthenticatedUser(
+        user = AuthenticatedUser(
             owner_id=uid,
             email=data.get("email"),
             provider="supabase",
@@ -99,6 +116,12 @@ class AuthVerifier:
             is_authenticated=True,
             auth_time_ms=auth_ms,
         )
+        if self._cache_ttl > 0:
+            with self._cache_lock:
+                if len(self._token_cache) > 256:
+                    self._token_cache.clear()
+                self._token_cache[th] = (now + self._cache_ttl, user)
+        return user
 
     def delete_supabase_user(self, owner_id: str) -> dict[str, object]:
         """Delete the authenticated user record from Supabase Auth using server-side service role."""

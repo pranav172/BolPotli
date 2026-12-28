@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -33,6 +34,7 @@ from bolpotli.db import Database
 from bolpotli.pg_db import PostgresDatabase
 from bolpotli.evidence import legacy_phrases_from_raw, time_ok  # noqa: F401
 from bolpotli.languages import list_languages
+from bolpotli.perf import get_tracker, perf_context
 from bolpotli.pricing import estimate_stt_inr
 from bolpotli.sarvam import SarvamClient, build_multipart_stt
 from bolpotli.service import BolPotliService, ServiceError
@@ -69,8 +71,10 @@ def get_service() -> BolPotliService:
                         "SUPABASE_SERVICE_ROLE_KEY are required. Refusing to fall back to local SQLite."
                     )
                 pg_db = PostgresDatabase(db_url)
+                worker_url = os.environ.get("BOLPOTLI_WORKER_DATABASE_URL", "").strip()
+                worker_db = PostgresDatabase(worker_url) if worker_url else None
                 supa_blobs = SupabaseStorageAdapter()
-                _SERVICE = BolPotliService(pg_db, supa_blobs, SarvamClient(KEY))  # type: ignore[arg-type]
+                _SERVICE = BolPotliService(pg_db, supa_blobs, SarvamClient(KEY), worker_db=worker_db)  # type: ignore[arg-type]
             else:
                 data_dir = get_data_dir()
                 db = Database(data_dir / "bolpotli.db")
@@ -104,10 +108,20 @@ def transcribe(data, kind):
     )
     with urllib.request.urlopen(req, timeout=35) as r:
         j = json.load(r)
+    raw_words = j.get("words") if isinstance(j.get("words"), list) else []
+    has_timed_words = any(
+        isinstance(w, dict)
+        and time_ok(w.get("start"))
+        and time_ok(w.get("end"))
+        and float(w.get("end")) > float(w.get("start"))
+        for w in raw_words
+    )
     return dict(
         transcript=j.get("transcript") or "",
         language=j.get("language_code"),
-        rows=phrases(j.get("words")),
+        words=raw_words,
+        rows=phrases(raw_words),
+        timestamp_granularity="word" if has_timed_words else "none",
     )
 
 
@@ -128,12 +142,18 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
 
     def send(self, status: int, data, content_type: str | None = None, extra_headers: dict[str, str] | None = None) -> None:
+        tr = get_tracker()
+        t_ser = time.perf_counter()
         if isinstance(data, (bytes, bytearray)):
             body = bytes(data)
             ct = content_type or "text/html; charset=utf-8"
         else:
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
             ct = content_type or "application/json; charset=utf-8"
+        if tr is not None:
+            tr.status = status
+            tr.serialization_ms += (time.perf_counter() - t_ser) * 1000.0
+            tr.response_bytes = len(body)
         try:
             self.send_response(status)
             self._base_headers(ct, len(body))
@@ -197,6 +217,7 @@ class App(BaseHTTPRequestHandler):
         self.send(err.status, {"error": err.message, "code": err.code})
 
     def _serve_audio_range(self, data: bytes, mime: str) -> None:
+        tr = get_tracker()
         total = len(data)
         rng = self.headers.get("Range")
         if rng and rng.startswith("bytes="):
@@ -210,18 +231,32 @@ class App(BaseHTTPRequestHandler):
             start = max(0, min(start, total - 1))
             end = max(start, min(end, total - 1))
             chunk = data[start : end + 1]
-            self.send_response(206)
-            self._base_headers(mime, len(chunk))
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
-            self.end_headers()
-            self.wfile.write(chunk)
+            try:
+                self.send_response(206)
+                self._base_headers(mime, len(chunk))
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+                self.end_headers()
+                self.wfile.write(chunk)
+                if tr is not None:
+                    tr.status = 206
+                    tr.response_bytes = len(chunk)
+            except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+                if tr is not None:
+                    tr.status = 499
             return
-        self.send_response(200)
-        self._base_headers(mime, total)
-        self.send_header("Accept-Ranges", "bytes")
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(200)
+            self._base_headers(mime, total)
+            self.send_header("Accept-Ranges", "bytes")
+            self.end_headers()
+            self.wfile.write(data)
+            if tr is not None:
+                tr.status = 200
+                tr.response_bytes = total
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            if tr is not None:
+                tr.status = 499
 
     def _resolve_user(self) -> AuthenticatedUser:
         return _AUTH.resolve_request_user(dict(self.headers.items()))
@@ -241,7 +276,12 @@ class App(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
-        if path == "/healthz":
+        if path == "/favicon.ico":
+            self.send_response(204)
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            return
+        if path in ("/healthz", "/health"):
             return self.send(200, {"status": "ok", "version": "0.8.0", "storage_mode": get_storage_mode()})
         if not self._check_host():
             return self.send(403, {})
@@ -289,52 +329,59 @@ class App(BaseHTTPRequestHandler):
                 return self._send_error(e)
 
         svc = get_service()
-        try:
-            user = self._resolve_user()
-            owner_id = user.owner_id
-            if path == "/v1/storage/summary":
-                return self.send(200, svc.storage_summary(owner_id=owner_id))
+        with perf_context("GET", path):
+            try:
+                user = self._resolve_user()
+                owner_id = user.owner_id
+                if path == "/v1/storage/summary":
+                    return self.send(200, svc.storage_summary(owner_id=owner_id))
 
-            if path == "/v1/grants":
-                return self.send(200, {"grants": svc.list_grants(owner_id=owner_id)})
+                if path == "/v1/grants":
+                    return self.send(200, {"grants": svc.list_grants(owner_id=owner_id)})
 
-            if path == "/v1/export":
-                inc_audio = (qs.get("audio") or ["1"])[0] != "0"
-                return self.send(200, svc.export_archive(owner_id=owner_id, include_audio=inc_audio))
+                if path == "/v1/export":
+                    inc_audio = (qs.get("audio") or ["1"])[0] != "0"
+                    return self.send(200, svc.export_archive(owner_id=owner_id, include_audio=inc_audio))
 
-            if path == "/v1/memories":
-                kind = (qs.get("kind") or [None])[0]
-                inc_samples = (qs.get("samples") or ["1"])[0] != "0"
-                sort_by = (qs.get("sort") or ["updated_desc"])[0]
-                return self.send(200, {"memories": svc.list_memories(owner_id=owner_id, include_samples=inc_samples, kind=kind, sort=sort_by)})
+                if path == "/v1/memories":
+                    kind = (qs.get("kind") or [None])[0]
+                    inc_samples = (qs.get("samples") or ["1"])[0] != "0"
+                    sort_by = (qs.get("sort") or ["updated_desc"])[0]
+                    return self.send(200, {"memories": svc.list_memories(owner_id=owner_id, include_samples=inc_samples, kind=kind, sort=sort_by)})
 
-            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
-            if m:
-                return self.send(200, svc.get_memory(m.group(1), owner_id=owner_id))
+                m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
+                if m:
+                    return self.send(200, svc.get_memory(m.group(1), owner_id=owner_id))
 
-            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/export", path)
-            if m:
-                inc_audio = (qs.get("audio") or ["1"])[0] != "0"
-                return self.send(200, svc.export_memory(m.group(1), owner_id=owner_id, include_audio=inc_audio))
+                m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/export", path)
+                if m:
+                    inc_audio = (qs.get("audio") or ["1"])[0] != "0"
+                    return self.send(200, svc.export_memory(m.group(1), owner_id=owner_id, include_audio=inc_audio))
 
-            m = _match(r"/v1/assets/([a-zA-Z0-9_-]+)/play", path)
-            if m:
-                data, mime = svc.read_asset_bytes(m.group(1), owner_id=owner_id)
-                return self._serve_audio_range(data, mime)
+                m = _match(r"/v1/assets/([a-zA-Z0-9_-]+)/play", path)
+                if m:
+                    data, mime = svc.read_asset_bytes(m.group(1), owner_id=owner_id)
+                    return self._serve_audio_range(data, mime)
 
-            if path == "/v1/usage":
-                rows = svc.db.query_all(
-                    "SELECT operation, product, status, latency_ms, estimated_inr, created_at FROM usage_ledger WHERE owner_id = ? ORDER BY created_at DESC LIMIT 50",
-                    (owner_id,),
-                )
-                total = sum(float(r["estimated_inr"] or 0.0) for r in rows)
-                return self.send(200, {"events": rows, "estimated_total_inr": round(total, 4)})
+                if path == "/v1/usage":
+                    rows = svc.db.query_all(
+                        "SELECT operation, product, status, latency_ms, estimated_inr, created_at FROM usage_ledger WHERE owner_id = ? ORDER BY created_at DESC LIMIT 50",
+                        (owner_id,),
+                        owner_id=owner_id,
+                    )
+                    total = sum(float(r["estimated_inr"] or 0.0) for r in rows)
+                    return self.send(200, {"events": rows, "estimated_total_inr": round(total, 4)})
 
-            self.send(404, {"error": "Not found."})
-        except AuthError as ae:
-            self._send_auth_error(ae)
-        except ServiceError as e:
-            self._send_error(e)
+                self.send(404, {"error": "Not found."})
+            except AuthError as ae:
+                self._send_auth_error(ae)
+            except ServiceError as e:
+                self._send_error(e)
+            except Exception as exc:
+                import re as _re
+                safe_msg = _re.sub(r"://[^@\s]+@", "://<redacted>@", str(exc))[:180]
+                print(f"[BolPotli] 500 {type(exc).__name__}: {safe_msg}", flush=True)
+                self.send(500, {"error": "A server error occurred. Your recording is safe.", "code": "internal_error"})
 
     # ---------- POST ----------
     def do_POST(self) -> None:
@@ -343,39 +390,72 @@ class App(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         global SESSION_API_CALLS
 
-        # Legacy Day 1 endpoint preserved verbatim
+        # Legacy Day 1 endpoint preserved verbatim with stage-level sanitized diagnostics
         if path == "/transcribe":
+            def _drain_and_send(status: int, payload: dict):
+                # Drain bounded unread binary request body so Windows TCP sends clean HTTP JSON instead of RST (ERR_CONNECTION_RESET)
+                try:
+                    rem = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    rem = 0
+                remaining = min(max(rem, 0), MAX)
+                while remaining > 0:
+                    chunk = self.rfile.read(min(remaining, 65536))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                return self.send(status, payload, extra_headers={"Connection": "close"})
+
             if not KEY:
-                return self.send(503, {"error": "Restart the local server with a key."})
+                return _drain_and_send(503, {"error": "Restart the local server with a key."})
+            stage = "audio_validation"
+            req_owner = ""
+            res_id = ""
             try:
                 n = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 n = 0
             kind = self.headers.get_content_type()
             if kind not in TYPES or not 0 < n <= MAX:
-                return self.send(400, {"error": "Use a short audio file under 6 MiB."})
+                return _drain_and_send(400, {"error": "Use a short audio file under 6 MiB."})
             if not BUSY.acquire(False):
-                return self.send(429, {"error": "One clip is processing. Please wait."})
-            res_id = ""
+                return _drain_and_send(429, {"error": "One clip is processing. Please wait."})
             try:
+                stage = "auth"
+                user = self._resolve_user()
+                self._block_guest_paid_ai(user)
+                req_owner = user.owner_id
+                if get_storage_mode() == "cloud" and (not req_owner or req_owner == "local"):
+                    raise AuthError(401, "auth_required", "Verified cloud user identity is required.")
+
+                stage = "audio_validation"
                 data = self.rfile.read(n)
                 if len(data) != n:
                     return self.send(400, {"error": "Upload interrupted."})
                 digest = hashlib.sha256(data).hexdigest()
                 svc_budget = get_service()
-                cache_key = svc_budget.make_stt_cache_key(digest, owner_id="local", model="saaras:v4", language="")
-                # Check persistent SQLite cache first (survives server restarts)
-                persistent_hit = svc_budget.get_stt_cache(cache_key, owner_id="local")
+
+                stage = "stt_cache_lookup"
+                cache_key = svc_budget.make_stt_cache_key(digest, owner_id=req_owner, model="saaras:v4", language="")
+                persistent_hit = svc_budget.get_stt_cache(cache_key, owner_id=req_owner)
                 if persistent_hit is not None:
                     return self.send(200, persistent_hit, extra_headers={"X-BolPotli-Cache": "HIT"})
                 with CACHE_LOCK:
                     if digest in TRANSCRIBE_CACHE:
                         TRANSCRIBE_CACHE.move_to_end(digest)
                         return self.send(200, dict(TRANSCRIBE_CACHE[digest]), extra_headers={"X-BolPotli-Cache": "HIT"})
-                res_id = svc_budget._reserve_budget("transcribe_legacy", "saaras:v4", estimate_stt_inr(None, conservative=True), None)
+
+                stage = "budget_reserve"
+                res_id = svc_budget._reserve_budget("transcribe_legacy", "saaras:v4", estimate_stt_inr(None, conservative=True), None, owner_id=req_owner)
+
+                stage = "sarvam_http"
                 result = transcribe(data, kind)
-                svc_budget._settle_budget(res_id, "ok", 0, estimate_stt_inr(None, conservative=False))
-                svc_budget.put_stt_cache(cache_key, digest, result, owner_id="local", memory_id=None, model="saaras:v4", language="")
+
+                stage = "budget_settle"
+                svc_budget._settle_budget(res_id, "ok", 0, estimate_stt_inr(None, conservative=False), owner_id=req_owner)
+
+                stage = "stt_cache_write"
+                svc_budget.put_stt_cache(cache_key, digest, result, owner_id=req_owner, memory_id=None, model="saaras:v4", language="")
                 with CACHE_LOCK:
                     SESSION_API_CALLS += 1
                     TRANSCRIBE_CACHE[digest] = dict(result)
@@ -383,14 +463,26 @@ class App(BaseHTTPRequestHandler):
                     while len(TRANSCRIBE_CACHE) > CACHE_MAX:
                         TRANSCRIBE_CACHE.popitem(last=False)
                 cache_header = {"X-BolPotli-Cache": "MISS"}
+                stage = "json_serialize"
+                return self.send(200, result, extra_headers=cache_header)
+            except AuthError as ae:
+                if stage == "auth":
+                    return _drain_and_send(ae.status, {"error": ae.message, "code": ae.code})
+                return self._send_auth_error(ae)
             except ServiceError as se:
+                if stage == "auth":
+                    return _drain_and_send(se.status, {"error": se.message, "code": se.code})
                 return self.send(se.status, {"error": se.message, "code": se.code})
             except urllib.error.HTTPError as e:
-                if res_id:
-                    if e.code >= 500:
-                        get_service()._settle_budget(res_id, "uncertain", 0, None)
-                    else:
-                        get_service()._settle_budget(res_id, f"error_{e.code}", 0, 0.0)
+                print(f"[BolPotli] /transcribe stage={stage} provider_http={e.code}", flush=True)
+                if res_id and req_owner:
+                    try:
+                        if e.code >= 500:
+                            get_service()._settle_budget(res_id, "uncertain", 0, None, owner_id=req_owner)
+                        else:
+                            get_service()._settle_budget(res_id, f"error_{e.code}", 0, 0.0, owner_id=req_owner)
+                    except Exception:
+                        pass
                 message = {
                     400: "Check clip format and duration.",
                     401: "Check the server key.",
@@ -400,24 +492,50 @@ class App(BaseHTTPRequestHandler):
                     429: "Rate limited. Wait before retrying.",
                 }.get(e.code, "Service unavailable.")
                 return self.send(502, {"error": f"Sarvam HTTP {e.code}. " + message})
-            except Exception:
-                if res_id:
-                    get_service()._settle_budget(res_id, "uncertain", 0, None)
-                return self.send(502, {"error": "Transcription unavailable. Keep your original and try later."})
+            except Exception as exc:
+                import traceback as _tb
+                tb_last = _tb.extract_tb(exc.__traceback__)[-1] if exc.__traceback__ else None
+                line_info = f"{Path(tb_last.filename).name}:{tb_last.lineno}" if tb_last else "unknown"
+                sqlstate = getattr(exc, "sqlstate", None)
+                print(
+                    f"[BolPotli] /transcribe stage={stage} exc={type(exc).__name__} sqlstate={sqlstate} loc={line_info}",
+                    flush=True,
+                )
+                if res_id and req_owner and stage == "sarvam_http":
+                    try:
+                        get_service()._settle_budget(res_id, "uncertain", 0, None, owner_id=req_owner)
+                    except Exception:
+                        pass
+                if stage in ("stt_cache_lookup", "budget_reserve", "budget_settle", "stt_cache_write"):
+                    return self.send(500, {"error": "Internal storage error during transcription. Your audio is safe.", "code": "internal_error", "stage": stage})
+                return self.send(502, {"error": "Transcription unavailable. Keep your original and try later.", "stage": stage})
             finally:
                 BUSY.release()
-            return self.send(200, result, extra_headers=cache_header)
 
         svc = get_service()
+        with perf_context("POST", path):
+            return self._handle_post_v1(path, svc)
+
+    def _handle_post_v1(self, path: str, svc: BolPotliService) -> None:
+        global SESSION_API_CALLS
         try:
             if path == "/v1/memories":
+                user = self._resolve_user()
+                if get_storage_mode() == "cloud" and (not user.owner_id or user.owner_id == "local"):
+                    raise AuthError(401, "auth_required", "Verified cloud user identity is required.")
                 idem = (self.headers.get("X-Idempotency-Key") or "").strip()[:120]
                 if idem:
-                    prev = svc.db.query_one("SELECT response_json, status_code FROM idempotency_keys WHERE idem_key = ? AND endpoint = '/v1/memories'", (idem,))
+                    prev = svc.db.query_one(
+                        "SELECT response_json, status_code FROM idempotency_keys WHERE idem_key = ? AND endpoint = '/v1/memories'",
+                        (idem,),
+                        owner_id=user.owner_id,
+                    )
                     if prev:
-                        return self.send(prev["status_code"], json.loads(prev["response_json"]))
+                        raw_resp = prev["response_json"]
+                        return self.send(prev["status_code"], json.loads(raw_resp) if isinstance(raw_resp, str) else raw_resp)
                 body = self._read_json()
                 mem = svc.create_memory(
+                    owner_id=user.owner_id,
                     title=body.get("title", "Untitled memory"),
                     speaker_label=body.get("speaker_label", "Unnamed speaker"),
                     kind=body.get("kind", "plain"),
@@ -426,29 +544,35 @@ class App(BaseHTTPRequestHandler):
                     detected_language=body.get("detected_language", ""),
                     notes=body.get("notes", ""),
                     transcript_text=body.get("transcript_text", ""),
+                    transcript_source="saaras" if body.get("transcript_source") == "saaras" else "manual",
                     raw_words=body.get("words"),
                     approx_date=body.get("approx_date"),
                 )
                 if idem:
                     svc.db.execute(
-                        "INSERT OR IGNORE INTO idempotency_keys (idem_key, endpoint, response_json, status_code, created_at) VALUES (?, '/v1/memories', ?, 201, ?)",
-                        (idem, json.dumps(mem, ensure_ascii=False), 0),
+                        "INSERT OR IGNORE INTO idempotency_keys (idem_key, owner_id, endpoint, response_json, status_code, created_at) VALUES (?, ?, '/v1/memories', ?, 201, ?)",
+                        (idem, user.owner_id, json.dumps(mem, ensure_ascii=False), 0),
+                        owner_id=user.owner_id,
                     )
                 return self.send(201, mem)
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/audio", path)
             if m:
+                user = self._resolve_user()
                 data, mime = self._read_binary()
                 dur_hdr = self.headers.get("X-Duration-Ms")
                 dur = int(dur_hdr) if (dur_hdr and dur_hdr.isdigit()) else None
-                asset = svc.attach_audio(m.group(1), data, mime, duration_ms=dur)
+                asset = svc.attach_audio(m.group(1), data, mime, owner_id=user.owner_id, duration_ms=dur)
                 return self.send(201, asset)
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/transcribe", path)
             if m:
+                user = self._resolve_user()
+                self._block_guest_paid_ai(user)
                 body = self._read_json()
                 mem = svc.transcribe_memory(
                     m.group(1),
+                    owner_id=user.owner_id,
                     consent_granted=bool(body.get("consent")),
                     language_code=str(body.get("language_code") or ""),
                 )
@@ -456,10 +580,14 @@ class App(BaseHTTPRequestHandler):
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/organise", path)
             if m:
+                user = self._resolve_user()
                 body = self._read_json()
                 use_live = bool(body.get("use_live_llm", False))
+                if use_live:
+                    self._block_guest_paid_ai(user)
                 mem = svc.organise_memory(
                     m.group(1),
+                    owner_id=user.owner_id,
                     kind=body.get("kind"),
                     use_live_llm=use_live,
                 )
@@ -472,9 +600,11 @@ class App(BaseHTTPRequestHandler):
                 return self.send(200, mem)
 
             if path == "/v1/search":
+                user = self._resolve_user()
                 body = self._read_json()
                 res = svc.search(
                     str(body.get("query") or ""),
+                    owner_id=user.owner_id,
                     speaker_filter=body.get("speaker_filter"),
                     include_samples=bool(body.get("include_samples", True)),
                 )
@@ -482,21 +612,25 @@ class App(BaseHTTPRequestHandler):
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/followups", path)
             if m:
+                user = self._resolve_user()
                 body = self._read_json()
                 fu = svc.add_followup(
                     m.group(1),
                     str(body.get("question_text") or ""),
                     field_name=str(body.get("field_name") or ""),
                     language=str(body.get("language") or "en-IN"),
+                    owner_id=user.owner_id,
                 )
                 return self.send(201, fu)
 
             m = _match(r"/v1/followups/([a-zA-Z0-9_-]+)/answer", path)
             if m:
+                user = self._resolve_user()
                 body = self._read_json()
                 fu = svc.answer_followup(
                     m.group(1),
                     str(body.get("answer_text") or ""),
+                    owner_id=user.owner_id,
                     speaker_label=str(body.get("speaker_label") or "Follow-up speaker"),
                     answer_memory_id=body.get("answer_memory_id"),
                 )
@@ -504,12 +638,14 @@ class App(BaseHTTPRequestHandler):
 
             m = _match(r"/v1/followups/([a-zA-Z0-9_-]+)/skip", path)
             if m:
-                fu = svc.skip_followup(m.group(1))
+                user = self._resolve_user()
+                fu = svc.skip_followup(m.group(1), owner_id=user.owner_id)
                 return self.send(200, fu)
 
             m = _match(r"/v1/followups/([a-zA-Z0-9_-]+)/defer", path)
             if m:
-                fu = svc.defer_followup(m.group(1))
+                user = self._resolve_user()
+                fu = svc.defer_followup(m.group(1), owner_id=user.owner_id)
                 return self.send(200, fu)
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/translate", path)
@@ -628,6 +764,11 @@ class App(BaseHTTPRequestHandler):
             self._send_auth_error(ae)
         except ServiceError as e:
             self._send_error(e)
+        except Exception as exc:
+            import re as _re
+            safe_msg = _re.sub(r"://[^@\s]+@", "://<redacted>@", str(exc))[:180]
+            print(f"[BolPotli] 500 {type(exc).__name__}: {safe_msg}", flush=True)
+            self.send(500, {"error": "A server error occurred. Your recording is safe.", "code": "internal_error"})
 
     # ---------- PATCH ----------
     def do_PATCH(self) -> None:
@@ -636,6 +777,10 @@ class App(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         global SESSION_API_CALLS
         svc = get_service()
+        with perf_context("PATCH", path):
+            return self._handle_patch_v1(path, svc)
+
+    def _handle_patch_v1(self, path: str, svc: BolPotliService) -> None:
         try:
             user = self._resolve_user()
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
@@ -671,6 +816,11 @@ class App(BaseHTTPRequestHandler):
             self._send_auth_error(ae)
         except ServiceError as e:
             self._send_error(e)
+        except Exception as exc:
+            import re as _re
+            safe_msg = _re.sub(r"://[^@\s]+@", "://<redacted>@", str(exc))[:180]
+            print(f"[BolPotli] 500 {type(exc).__name__}: {safe_msg}", flush=True)
+            self.send(500, {"error": "A server error occurred. Your recording is safe.", "code": "internal_error"})
 
     # ---------- DELETE ----------
     def do_DELETE(self) -> None:
@@ -679,6 +829,10 @@ class App(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         global SESSION_API_CALLS
         svc = get_service()
+        with perf_context("DELETE", path):
+            return self._handle_delete_v1(path, svc)
+
+    def _handle_delete_v1(self, path: str, svc: BolPotliService) -> None:
         try:
             user = self._resolve_user()
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)", path)
@@ -694,29 +848,54 @@ class App(BaseHTTPRequestHandler):
             self._send_auth_error(ae)
         except ServiceError as e:
             self._send_error(e)
+        except Exception as exc:
+            import re as _re
+            safe_msg = _re.sub(r"://[^@\s]+@", "://<redacted>@", str(exc))[:180]
+            print(f"[BolPotli] 500 {type(exc).__name__}: {safe_msg}", flush=True)
+            self.send(500, {"error": "A server error occurred. Your recording is safe.", "code": "internal_error"})
 
 
 if __name__ == "__main__":
+    import signal
+    import sys
+
     load_env_file()
     bind_host = os.environ.get("BOLPOTLI_BIND_HOST", HOST_ADDR).strip() or HOST_ADDR
     port = int(os.environ.get("PORT", str(DEFAULT_PORT)))
     if bind_host != HOST_ADDR:
         HOST = os.environ.get("BOLPOTLI_PUBLIC_HOST", f"{bind_host}:{port}").strip()
+    non_interactive = (
+        os.environ.get("BOLPOTLI_NON_INTERACTIVE") == "1"
+        or os.environ.get("RENDER", "").lower() == "true"
+        or not sys.stdin.isatty()
+    )
     KEY = os.environ.get("SARVAM_API_KEY", "").strip() or (
-        "" if os.environ.get("BOLPOTLI_NON_INTERACTIVE") == "1" else getpass("Sarvam key (hidden, Enter for offline mode): ").strip()
+        "" if non_interactive else getpass("Sarvam key (hidden, Enter for offline mode): ").strip()
     )
     svc = get_service()
     stop_worker = svc.start_deletion_worker(interval_seconds=30.0)
     with ThreadingHTTPServer((bind_host, port), App) as srv:
         srv.daemon_threads = True
-        print(f"Open http://{HOST}   |   mode={get_storage_mode()}   |   " + ("Key configured" if KEY else "Offline") + "   |   Ctrl+C to stop")
+
+        def _handle_sigterm(_signum, _frame):
+            threading.Thread(target=srv.shutdown, daemon=True).start()
+
+        if hasattr(signal, "SIGTERM"):
+            signal.signal(signal.SIGTERM, _handle_sigterm)
+
+        print(f"Open http://{HOST}   |   mode={get_storage_mode()}   |   " + ("Key configured" if KEY else "Offline") + "   |   Ctrl+C to stop", flush=True)
         try:
             srv.serve_forever()
         except KeyboardInterrupt:
-            print("\nBolPotli stopped cleanly.")
+            print("\nBolPotli stopped cleanly.", flush=True)
         finally:
             stop_worker.set()
             try:
                 svc.db.close()
             except Exception:
                 pass
+            if svc.worker_db is not None:
+                try:
+                    svc.worker_db.close()
+                except Exception:
+                    pass
