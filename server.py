@@ -277,10 +277,28 @@ class App(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
         if path == "/favicon.ico":
+            fav = ROOT / "static" / "icons" / "favicon-32.png"
+            if fav.is_file():
+                return self.send(200, fav.read_bytes(), "image/png", extra_headers={"Cache-Control": "public, max-age=86400"})
             self.send_response(204)
             self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             return
+        if path == "/manifest.webmanifest":
+            mf = ROOT / "manifest.webmanifest"
+            if mf.is_file():
+                return self.send(200, mf.read_bytes(), "application/manifest+json; charset=utf-8", extra_headers={"Cache-Control": "public, max-age=3600"})
+        if path == "/sw.js":
+            sw = ROOT / "sw.js"
+            if sw.is_file():
+                return self.send(200, sw.read_bytes(), "application/javascript; charset=utf-8", extra_headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+        if path.startswith("/static/icons/"):
+            icon_name = path[len("/static/icons/"):]
+            if re.fullmatch(r"[a-zA-Z0-9._-]+\.png", icon_name):
+                icon_path = ROOT / "static" / "icons" / icon_name
+                if icon_path.is_file():
+                    return self.send(200, icon_path.read_bytes(), "image/png", extra_headers={"Cache-Control": "public, max-age=604800"})
+            return self.send(404, {"error": "Icon not found."})
         if path in ("/healthz", "/health"):
             return self.send(200, {"status": "ok", "version": "0.8.0", "storage_mode": get_storage_mode()})
         if not self._check_host():

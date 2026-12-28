@@ -173,6 +173,8 @@ class TestGuestIndexedDBE2E(unittest.TestCase):
 
             # Open saved guest recording into detail view (must NEVER call /v1/memories/guest_*)
             page.click('#personal-list button.mem-info:has-text("Guest kitchen note")')
+            page.wait_for_selector("#detail-more-btn")
+            page.click("#detail-more-btn")
             page.wait_for_selector("#detail-edit-btn:not([hidden])")
             self.assertIn("Guest kitchen note", page.locator("#detail-title").inner_text())
             self.assertTrue(page.locator("#detail-organise-btn").is_hidden())

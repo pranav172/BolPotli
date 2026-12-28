@@ -3,6 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#FAF8F2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171816" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="BolPotli">
+<meta name="description" content="Preserve family voices, recipes, stories and wisdom.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png">
 <title>BolPotli · बोलपोटली</title>
 <style>
 :root{
@@ -481,6 +490,67 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
 @media(max-width:370px){
   .brand-hi{display:none}
 }
+/* Mobile gutters (4px scale), bottom-sheet follow-up dialog & speaker initials shortcuts */
+@media(max-width:359px){
+  .header-inner,.page-wrap{padding-left:16px;padding-right:16px}
+}
+@media(min-width:360px) and (max-width:399px){
+  .header-inner,.page-wrap{padding-left:20px;padding-right:20px}
+}
+@media(min-width:400px) and (max-width:767px){
+  .header-inner,.page-wrap{padding-left:24px;padding-right:24px}
+}
+.offline-banner{
+  flex-shrink:0;background:var(--secondary);color:var(--ink);
+  border-bottom:1px solid var(--divider);
+  padding:8px 16px;font-size:14px;font-weight:500;text-align:center;
+}
+.speaker-chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.speaker-chip{
+  display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px 0 6px;
+  border-radius:999px;border:1px solid var(--divider);background:var(--surface);
+  color:var(--ink);font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap;flex-shrink:0;
+}
+.speaker-chip[aria-pressed="true"]{background:var(--selected);border-color:var(--accent);color:var(--accent);font-weight:600}
+.speaker-avatar{
+  width:30px;height:30px;border-radius:50%;background:var(--selected);color:var(--accent);
+  display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;
+}
+@media(max-width:767px){
+  dialog#followup-answer-dialog{
+    position:fixed;inset:auto 0 0 0;margin:0;width:100vw;max-width:100vw;
+    max-height:90dvh;overflow-y:auto;
+    border-radius:20px 20px 0 0;border-bottom:none;
+    padding:20px 20px calc(20px + env(safe-area-inset-bottom));
+  }
+  #detail-actions{
+    display:flex!important;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px!important;
+  }
+}
+.overflow-wrap{position:relative;margin-left:auto}
+.overflow-menu{
+  position:absolute;right:0;bottom:calc(100% + 6px);min-width:200px;
+  background:var(--surface);border:1px solid var(--divider);border-radius:14px;
+  padding:6px;display:flex;flex-direction:column;gap:2px;
+  box-shadow:0 10px 28px rgba(0,0,0,0.14);z-index:40;
+}
+.overflow-item{
+  width:100%;min-height:46px;padding:0 14px;border:none;border-radius:10px;
+  background:transparent;color:var(--ink);font-size:15px;font-weight:500;
+  text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px;
+}
+.overflow-item:hover{background:var(--secondary)}
+.overflow-item.danger{color:var(--danger)}
+.overflow-sep{height:1px;background:var(--divider);margin:4px 6px}
+.sw-banner{
+  flex-shrink:0;background:var(--selected);color:var(--ink);
+  border-bottom:1px solid var(--divider);padding:8px 16px;
+  display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;
+  font-size:14px;font-weight:500;
+}
 @media(prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
 }
@@ -530,6 +600,17 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
   </header>
 
   <div id="budget-warn" class="budget-warn" hidden></div>
+  <div id="offline-banner" class="offline-banner" role="status" hidden>You are offline. Saved device recordings remain available; cloud sync and AI need internet.</div>
+  <div id="sw-update-banner" class="sw-banner" role="status" hidden>
+    <span>A newer version of BolPotli is ready.</span>
+    <button type="button" class="btn-outline" id="sw-update-btn" style="min-height:36px;padding:0 12px;font-size:14px">Refresh</button>
+    <button type="button" class="btn-link" id="sw-dismiss-btn" style="min-height:36px;font-size:14px">Later</button>
+  </div>
+  <div id="install-nudge" class="sw-banner" role="status" hidden>
+    <span>Install BolPotli for quick home-screen access.</span>
+    <button type="button" class="btn-primary" id="nudge-install-btn" style="min-height:36px;padding:0 12px;font-size:14px">Install</button>
+    <button type="button" class="btn-link" id="nudge-dismiss-btn" style="min-height:36px;font-size:14px">Dismiss</button>
+  </div>
 
   <!-- Scrollable main content -->
   <main id="app-scroll" class="app-scroll" tabindex="-1">
@@ -545,6 +626,8 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
 
       <label for="lib-search" class="sr-only">Search your memories</label>
       <input type="search" id="lib-search" class="search-input" placeholder="Search your memories…">
+
+      <div id="speaker-chips" class="speaker-chips" role="group" aria-label="Filter by speaker" hidden></div>
 
       <div class="chip-row" role="group" aria-label="Filter by category">
         <button type="button" class="chip" data-cat="all" aria-pressed="true">All</button>
@@ -807,11 +890,19 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
       <audio id="assistant-audio" class="sr-only"></audio>
       <audio id="followup-answer-audio" class="sr-only"></audio>
 
-      <div id="detail-actions" style="display:flex;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--divider)" hidden>
+      <div id="detail-actions" style="display:flex;align-items:center;gap:12px;padding-top:12px;border-top:1px solid var(--divider)" hidden>
         <button type="button" class="btn-outline" id="detail-organise-btn">Organise steps</button>
-        <button type="button" class="btn-outline" id="detail-download-btn" hidden>Download original</button>
-        <button type="button" class="btn-outline" id="detail-edit-btn" hidden>Edit details</button>
-        <button type="button" class="btn-outline btn-danger" id="detail-delete-btn">Delete</button>
+        <div class="overflow-wrap">
+          <button type="button" class="icon-btn" id="detail-more-btn" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+          </button>
+          <div id="detail-more-menu" class="overflow-menu" role="menu" hidden>
+            <button type="button" class="overflow-item" id="detail-download-btn" role="menuitem" hidden>Download original</button>
+            <button type="button" class="overflow-item" id="detail-edit-btn" role="menuitem" hidden>Edit details</button>
+            <div class="overflow-sep" role="separator"></div>
+            <button type="button" class="overflow-item danger" id="detail-delete-btn" role="menuitem">Delete memory</button>
+          </div>
+        </div>
       </div>
       <form id="detail-ask-form" class="mem-ask-bar" autocomplete="off">
         <label for="detail-ask-input" class="sr-only">Ask about this memory</label>
@@ -892,6 +983,12 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
               <button type="button" class="btn-outline" id="settings-theme-light">Light</button>
               <button type="button" class="btn-outline" id="settings-theme-dark">Dark</button>
             </div>
+          </div>
+          <div class="usage-card" id="pwa-install-card">
+            <h2 style="margin:0;font-size:18px">Install BolPotli</h2>
+            <p class="meta-line" id="pwa-install-desc">Add BolPotli to your home screen for quick, app-like access.</p>
+            <button type="button" class="btn-primary" id="pwa-install-btn" hidden style="align-self:flex-start">Install app</button>
+            <p class="meta-line" id="pwa-ios-hint" hidden>On iPhone or iPad, tap Share in Safari, then choose <strong>Add to Home Screen</strong>.</p>
           </div>
           <div class="usage-card" id="server-status-card">
             <h2 style="margin:0;font-size:18px">Server status</h2>
@@ -1191,7 +1288,7 @@ const SAMPLES=[
   },
 ]
 
-let theme='light',apiConfigured=false,personalMems=[],activeCat='all',libFilter=''
+let theme='light',apiConfigured=false,personalMems=[],activeCat='all',activeSpeaker='',libFilter='',serverStorageMode='local'
 let currentMem=null,activeTab='transcript',activeRow=0,detailPeaks=null,fuState='open',fuTargetId=null
 let recStream=null,mediaRec=null,recChunks=[],recTimer=null,recActive=false,recPaused=false
 let activeElapsedMs=0,lastTickMs=0,recRequesting=false,recStoppedOnce=false
@@ -1273,6 +1370,7 @@ async function refreshMode(){
     try{
       const r=await fetch('/mode');const j=await r.json()
       apiConfigured=!!j.configured
+      serverStorageMode=j.storage_mode||'local'
       supabaseCfg={url:j.supabase_url||'',anonKey:j.supabase_anon_key||'',configured:!!j.supabase_configured}
       if(typeof updateAuthUI==='function')updateAuthUI()
       const spend=Number(j.daily_spend_inr||0),budget=Number(j.daily_budget_inr||50)
@@ -1349,10 +1447,34 @@ async function loadLibrary(force=false){
   })()
   return libInFlight
 }
+function renderSpeakerChips(){
+  const box=$('speaker-chips');if(!box)return
+  const counts=new Map()
+  for(const m of personalMems){
+    const s=(m.speaker_label||'').trim()
+    if(!s||s.toLowerCase()==='unnamed speaker')continue
+    counts.set(s,(counts.get(s)||0)+1)
+  }
+  const speakers=[...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8)
+  if(speakers.length<2){box.hidden=true;box.replaceChildren();if(activeSpeaker)activeSpeaker='';return}
+  box.hidden=false;box.replaceChildren()
+  for(const [name] of speakers){
+    const btn=document.createElement('button');btn.type='button';btn.className='speaker-chip'
+    btn.setAttribute('aria-pressed',activeSpeaker===name?'true':'false')
+    const av=document.createElement('span');av.className='speaker-avatar';av.setAttribute('aria-hidden','true')
+    av.textContent=name.trim().charAt(0).toUpperCase()
+    const lbl=document.createElement('span');lbl.textContent=name
+    btn.append(av,lbl)
+    btn.onclick=()=>{activeSpeaker=(activeSpeaker===name?'':name);renderLibrary()}
+    box.append(btn)
+  }
+}
 function renderLibrary(){
+  renderSpeakerChips()
   const q=libFilter.trim().toLowerCase()
   const filtered=personalMems.filter(m=>{
     if(activeCat!=='all'&&m.kind!==activeCat)return false
+    if(activeSpeaker&&(m.speaker_label||'').trim()!==activeSpeaker)return false
     if(q&&!(m.title+' '+(m.speaker_label||'')+' '+(m.transcript_preview||'')).toLowerCase().includes(q))return false
     return true
   })
@@ -1950,7 +2072,27 @@ $('gedit-save-btn').onclick=async()=>{
   await openGuest(existing.id,false)
   setDetailFeedback('Guest recording updated locally in this browser.','ok')
 }
+function closeDetailMenu(){
+  const m=$('detail-more-menu'),b=$('detail-more-btn')
+  if(m)m.hidden=true
+  if(b)b.setAttribute('aria-expanded','false')
+}
+if($('detail-more-btn')){
+  $('detail-more-btn').onclick=e=>{
+    e.stopPropagation()
+    const m=$('detail-more-menu'),open=m.hidden
+    m.hidden=!open
+    $('detail-more-btn').setAttribute('aria-expanded',open?'true':'false')
+  }
+}
+document.addEventListener('click',e=>{
+  if($('detail-more-menu')&&!$('detail-more-menu').hidden&&!e.target.closest('.overflow-wrap'))closeDetailMenu()
+})
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape')closeDetailMenu()
+})
 $('detail-delete-btn').onclick=()=>{
+  closeDetailMenu()
   if(!currentMem||currentMem.is_sample)return
   openDeleteDialog(currentMem)
 }
@@ -2351,6 +2493,7 @@ $('rev-save-btn').onclick=async()=>{
     personalMems=[savedSummary,...personalMems.filter(x=>x.id!==memId)]
     libCache={owner:currentCacheOwner(),ts:Date.now(),items:personalMems}
     setRevSaveFeedback('Saved successfully.','ok')
+    maybeShowInstallNudge()
     renderLibrary()
     openPersonal(memId,false)
   }catch{
@@ -2633,11 +2776,13 @@ function updateAuthUI(){
   $('auth-signout-btn').hidden=!signedIn
   $('auth-migrate-btn').hidden=!(signedIn&&supabaseCfg.configured)
   if(signedIn){
-    $('auth-status-line').textContent=`Signed in as ${authSession.user.email} (cloud session active)`
+    $('auth-status-line').textContent=`Backed up to your account (${authSession.user.email})`
   }else if(clientMode==='guest'){
-    $('auth-status-line').textContent='Guest mode · Browser-only IndexedDB (no account, no uploads)'
+    $('auth-status-line').textContent='Saved on this device (browser storage, no uploads)'
+  }else if(serverStorageMode==='cloud'){
+    $('auth-status-line').textContent='Sign in to sync your memories'
   }else{
-    $('auth-status-line').textContent='Local Python mode (SQLite on this device)'
+    $('auth-status-line').textContent='Saved on this device'
   }
 }
 
@@ -2674,6 +2819,7 @@ $('auth-signout-btn').onclick=async()=>{
   personalMems=[];currentMem=null;pendingBlob=null
   invalidateLibCache()
   revokeDetailObjectUrl()
+  if(navigator.serviceWorker?.controller){navigator.serviceWorker.controller.postMessage({type:'CLEAR_CACHE'})}
   updateAuthUI()
   await loadLibrary(true)
   showView('library')
@@ -2877,6 +3023,87 @@ $('sp-delete-account-btn').onclick=async()=>{
   const j=await r.json()
   $('sp-status-line').textContent=r.ok?'Account data deleted and all links revoked.':(j.error||'Cancelled.')
   loadLibrary();loadStoragePrivacy()
+}
+
+// Offline banner & connectivity state
+function syncOnlineStatus(){
+  if($('offline-banner'))$('offline-banner').hidden=navigator.onLine
+}
+window.addEventListener('online',syncOnlineStatus)
+window.addEventListener('offline',syncOnlineStatus)
+syncOnlineStatus()
+
+// Safe PWA install affordance & service worker registration (static shell only; never caches /v1/*)
+let deferredInstallPrompt=null
+const isStandalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)&&!window.MSStream
+if(isStandalone&&$('pwa-install-card')){$('pwa-install-card').hidden=true}
+else if(isIOS&&$('pwa-ios-hint')){$('pwa-ios-hint').hidden=false}
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault()
+  deferredInstallPrompt=e
+  if(!isStandalone&&$('pwa-install-btn'))$('pwa-install-btn').hidden=false
+})
+if($('pwa-install-btn')){
+  $('pwa-install-btn').onclick=async()=>{
+    if(!deferredInstallPrompt)return
+    deferredInstallPrompt.prompt()
+    await deferredInstallPrompt.userChoice.catch(()=>{})
+    deferredInstallPrompt=null
+    $('pwa-install-btn').hidden=true
+  }
+}
+function maybeShowInstallNudge(){
+  try{
+    if(isStandalone||!deferredInstallPrompt||localStorage.getItem('bolpotli_install_dismissed')==='1')return
+    if($('install-nudge'))$('install-nudge').hidden=false
+  }catch{}
+}
+if($('nudge-install-btn')){
+  $('nudge-install-btn').onclick=async()=>{
+    if(!deferredInstallPrompt)return
+    deferredInstallPrompt.prompt()
+    await deferredInstallPrompt.userChoice.catch(()=>{})
+    deferredInstallPrompt=null
+    if($('install-nudge'))$('install-nudge').hidden=true
+    if($('pwa-install-btn'))$('pwa-install-btn').hidden=true
+  }
+}
+if($('nudge-dismiss-btn')){
+  $('nudge-dismiss-btn').onclick=()=>{
+    try{localStorage.setItem('bolpotli_install_dismissed','1')}catch{}
+    if($('install-nudge'))$('install-nudge').hidden=true
+  }
+}
+let waitingWorker=null
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('/sw.js').then(reg=>{
+      reg.addEventListener('updatefound',()=>{
+        const nw=reg.installing
+        if(!nw)return
+        nw.addEventListener('statechange',()=>{
+          if(nw.state==='installed'&&navigator.serviceWorker.controller){
+            waitingWorker=nw
+            // Never disrupt active recording, unsaved review, or in-flight save
+            if(!recActive&&!saveInFlight&&!pendingBlob&&$('sw-update-banner')){
+              $('sw-update-banner').hidden=false
+            }
+          }
+        })
+      })
+    }).catch(()=>{})
+  })
+  if($('sw-update-btn')){
+    $('sw-update-btn').onclick=()=>{
+      if(recActive||saveInFlight||pendingBlob){announce('Finish or save your recording before updating.');return}
+      if(waitingWorker){waitingWorker.postMessage({type:'SKIP_WAITING'})}
+      window.location.reload()
+    }
+  }
+  if($('sw-dismiss-btn')){
+    $('sw-dismiss-btn').onclick=()=>{if($('sw-update-banner'))$('sw-update-banner').hidden=true}
+  }
 }
 
 // Boot cleanly to Library Home (wait for mode & auth restoration before library fetch; zero paid calls)
