@@ -914,6 +914,7 @@ class BolPotliService:
         asset = self.db.query_one(
             "SELECT * FROM assets WHERE memory_id = ? ORDER BY created_at DESC LIMIT 1",
             (memory_id,),
+            owner_id=owner_id,
         )
         if not asset:
             raise ServiceError(400, "no_audio", "Attach or record an audio clip first.")
@@ -2576,6 +2577,113 @@ class BolPotliService:
             "used_generation": used_generation,
             "generation_validated": generation_validated,
             "conversation_context": next_ctx,
+        }
+
+    def resolve_workflow_plan(
+        self,
+        memory_id: str,
+        action: str,
+        *,
+        owner_id: str = "local",
+        target_language: str = "en-IN",
+    ) -> dict[str, Any]:
+        """Central prerequisite resolver shared across recording, detail, Ask, document, and journal workflows.
+
+        Returns exact required steps, estimated cost, and reuse flags without invoking any paid provider.
+        """
+        act = (action or "").strip().lower()
+        if act not in ("transcribe", "organise", "translate", "ask"):
+            raise ServiceError(400, "invalid_action", "Supported actions are transcribe, organise, translate, and ask.")
+        mem = self.get_memory(memory_id, owner_id=owner_id)
+        has_audio = bool(mem.get("asset"))
+        tr = mem.get("transcript") or {}
+        tr_text = str(tr.get("text") or "").strip()
+        notes = str(mem.get("notes") or "").strip()
+        has_text = bool(tr_text or notes)
+        is_document = mem.get("kind") == "document"
+        derivs = mem.get("derivatives") or []
+        has_valid_deriv = any(not d.get("stale") for d in derivs)
+        translations = mem.get("translations") or {}
+        has_valid_trans = bool(translations.get(target_language) and not (translations.get(target_language) or {}).get("stale"))
+        duration_ms = (mem.get("asset") or {}).get("duration_ms")
+        est_stt = estimate_stt_inr(duration_ms, conservative=True) if has_audio else 0.0
+        est_org = estimate_llm_inr(600, 600)
+        est_tr = estimate_translate_inr(max(20, len(tr_text or notes)))
+        budget_rem = max(0.0, get_daily_budget_inr() - self.daily_spend_inr())
+
+        steps: list[dict[str, Any]] = []
+        label = act.capitalize()
+        est_total = 0.0
+        requires_consent = False
+
+        if not has_audio and not has_text:
+            return {
+                "memory_id": memory_id,
+                "action": act,
+                "ready": False,
+                "blocked_reason": "missing_content",
+                "message": "Add text or record an audio clip first.",
+                "label": "Add text manually",
+                "steps": [],
+                "estimated_inr": 0.0,
+                "budget_remaining_inr": round(budget_rem, 4),
+                "requires_consent": False,
+            }
+
+        if act == "transcribe":
+            if has_text and not has_audio:
+                return {"memory_id": memory_id, "action": act, "ready": True, "label": "Text already available", "steps": [], "estimated_inr": 0.0, "budget_remaining_inr": round(budget_rem, 4), "requires_consent": False, "reuse_existing": True}
+            if has_text:
+                return {"memory_id": memory_id, "action": act, "ready": True, "label": "Transcript already ready", "steps": [], "estimated_inr": 0.0, "budget_remaining_inr": round(budget_rem, 4), "requires_consent": False, "reuse_existing": True}
+            steps.append({"step": "transcribe", "message": "Turning speech into text…", "estimated_inr": est_stt})
+            est_total += est_stt
+            requires_consent = True
+            label = "Transcribe"
+        elif act == "organise":
+            if has_valid_deriv:
+                return {"memory_id": memory_id, "action": act, "ready": True, "label": "Already organised", "steps": [], "estimated_inr": 0.0, "budget_remaining_inr": round(budget_rem, 4), "requires_consent": False, "reuse_existing": True}
+            if not has_text and has_audio and not is_document:
+                steps.append({"step": "transcribe", "message": "Turning speech into text…", "estimated_inr": est_stt})
+                est_total += est_stt
+                label = "Transcribe & Organise"
+            else:
+                label = "Organise"
+            steps.append({"step": "organise", "message": "Organising your recipe…", "estimated_inr": est_org})
+            est_total += est_org
+            requires_consent = True
+        elif act == "translate":
+            if has_valid_trans:
+                return {"memory_id": memory_id, "action": act, "ready": True, "label": "Translation ready", "steps": [], "estimated_inr": 0.0, "budget_remaining_inr": round(budget_rem, 4), "requires_consent": False, "reuse_existing": True}
+            if not has_text and has_audio and not is_document:
+                steps.append({"step": "transcribe", "message": "Turning speech into text…", "estimated_inr": est_stt})
+                est_total += est_stt
+                label = "Transcribe & Translate"
+            else:
+                label = "Translate"
+            steps.append({"step": "translate", "message": "Translating your memory…", "estimated_inr": est_tr})
+            est_total += est_tr
+            requires_consent = True
+        elif act == "ask":
+            if not has_text and has_audio and not is_document:
+                steps.append({"step": "transcribe", "message": "Turning speech into text…", "estimated_inr": est_stt})
+                est_total += est_stt
+                requires_consent = True
+                label = "Transcribe & Ask"
+            steps.append({"step": "ask", "message": "Searching your memory…", "estimated_inr": 0.0})
+
+        budget_ok = (est_total <= budget_rem) or (est_total == 0.0)
+        return {
+            "memory_id": memory_id,
+            "action": act,
+            "ready": budget_ok,
+            "blocked_reason": None if budget_ok else "budget_exhausted",
+            "message": None if budget_ok else "Daily AI budget is full. Your recording is safe — you can still add or edit text manually.",
+            "label": label,
+            "steps": steps,
+            "estimated_inr": round(est_total, 4),
+            "budget_remaining_inr": round(budget_rem, 4),
+            "requires_consent": requires_consent,
+            "reuse_existing": False,
         }
 
     def scan_document(

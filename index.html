@@ -574,6 +574,38 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
   display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;
   font-size:14px;font-weight:500;
 }
+/* Mobile hamburger drawer */
+.mobile-menu-btn{display:none;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;border:none;background:transparent;color:var(--ink);cursor:pointer;flex-shrink:0}
+.mobile-menu-btn:hover{background:var(--secondary)}
+@media(max-width:767px){.mobile-menu-btn{display:inline-flex}}
+.drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.42);z-index:80;opacity:0;pointer-events:none;transition:opacity var(--t-fast) var(--ease-out)}
+.drawer-backdrop.open{opacity:1;pointer-events:auto}
+.mobile-drawer{position:fixed;top:0;left:0;bottom:0;width:min(300px,84vw);background:var(--surface);border-right:1px solid var(--divider);z-index:85;transform:translateX(-100%);transition:transform var(--t-panel) var(--ease-out);display:flex;flex-direction:column;padding:16px;gap:8px;overflow-y:auto}
+.mobile-drawer.open{transform:translateX(0)}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--divider)}
+.drawer-item{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:0 12px;border:none;border-radius:10px;background:transparent;color:var(--ink);font-size:16px;font-weight:500;text-align:left;cursor:pointer}
+.drawer-item:hover,.drawer-item:focus-visible{background:var(--secondary)}
+/* Sticky mini-player */
+.mini-player{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--divider);border-radius:12px;padding:8px 14px;margin-bottom:12px;box-shadow:0 4px 16px rgba(0,0,0,0.06);animation:bpFadeUp var(--t-fast) var(--ease-out) both}
+.mini-player[hidden]{display:none}
+.mini-play-btn{width:40px;height:40px;border-radius:50%;border:none;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.mini-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:600}
+.mini-time{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+/* Large text accessibility preference */
+:root[data-text-size="large"] body{font-size:18px}
+/* Desktop empty library collapse: single centered column, no placeholder pane, no empty filters */
+body[data-view="library"][data-lib-empty="true"] .desktop-workspace-hint{display:none!important}
+body[data-view="library"][data-lib-empty="true"] .desktop-workspace{display:block!important}
+body[data-view="library"][data-lib-empty="true"] #view-library{max-width:680px;margin:0 auto;text-align:center}
+body[data-view="library"][data-lib-empty="true"] #lib-search-input,
+body[data-view="library"][data-lib-empty="true"] .search-wrap,
+body[data-view="library"][data-lib-empty="true"] .filter-chips,
+body[data-view="library"][data-lib-empty="true"] #speaker-shortcuts{display:none!important}
+/* Desktop list/grid toggle */
+.lib-grid-active{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+/* Workflow progress toast */
+.workflow-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:500;z-index:95;box-shadow:0 8px 24px rgba(0,0,0,0.22);display:flex;align-items:center;gap:10px;max-width:92vw}
+.workflow-toast[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
 }
@@ -589,10 +621,15 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
   <!-- Header -->
   <header class="app-header">
     <div class="header-inner">
-      <button type="button" class="brand" id="brand-btn" aria-label="BolPotli library">
-        <img src="/static/brand/potlu-animated.svg" alt="" width="34" height="34" style="width:34px;height:34px;display:block;flex-shrink:0">
-        <span class="brand-name" style="letter-spacing:-0.03em">BolPotli</span>
-      </button>
+      <div style="display:flex;align-items:center;gap:6px;min-width:0">
+        <button type="button" class="mobile-menu-btn" id="drawer-open-btn" aria-label="Open menu" aria-controls="mobile-drawer" aria-expanded="false">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <button type="button" class="brand" id="brand-btn" aria-label="BolPotli library">
+          <img src="/static/brand/potlu-animated.svg" alt="" width="34" height="34" style="width:34px;height:34px;display:block;flex-shrink:0">
+          <span class="brand-name" style="letter-spacing:-0.03em">BolPotli</span>
+        </button>
+      </div>
 
       <nav class="desktop-nav" aria-label="Primary navigation">
         <button type="button" class="nav-pill" id="dnav-library" aria-current="page">
@@ -656,11 +693,14 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
       </div>
 
       <div id="personal-empty" class="empty-state" hidden>
-        <h2>Whose voice would you like to keep?</h2>
+        <img src="/static/brand/potlu-animated.svg" alt="Potlu welcoming mascot" width="84" height="84" style="width:84px;height:84px;margin:0 auto 10px;display:block">
+        <h2>Every family has a story worth keeping.</h2>
         <p class="meta-line" style="font-size:16px">Save a family recipe, story, or everyday tip in their own voice.</p>
         <div class="empty-actions">
           <button type="button" class="btn-primary" id="empty-record-btn">Record your first memory</button>
-          <button type="button" class="btn-outline" id="empty-examples-btn">Explore examples</button>
+          <button type="button" class="btn-outline" id="empty-import-btn">Import audio</button>
+          <button type="button" class="btn-outline" id="empty-scan-btn">Scan a page</button>
+          <button type="button" class="btn-link" id="empty-examples-btn">Explore examples</button>
         </div>
       </div>
 
@@ -870,6 +910,11 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
         <span>Back to library</span>
       </button>
+      <div id="sticky-mini-player" class="mini-player" hidden aria-label="Mini player">
+        <button type="button" class="mini-play-btn" id="mini-play-btn" aria-label="Play or pause">▶</button>
+        <span class="mini-title" id="mini-title">Recording</span>
+        <span class="mini-time" id="mini-time">0:00</span>
+      </div>
 
       <div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px">
@@ -1019,7 +1064,7 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
           <button type="button" class="settings-nav-btn" data-target="server-status-card">Server status</button>
         </nav>
         <div class="settings-main">
-          <div class="usage-card" id="usage-settings-card">
+          <div class="usage-card" id="usage-settings-card" hidden>
             <h2 style="margin:0;font-size:18px">Usage (estimated)</h2>
             <p class="meta-line" id="usage-summary">Loading…</p>
             <p class="meta-line">Values are conservative local estimates for budget protection, not official Sarvam billing. Check the Sarvam dashboard for actual debits.</p>
@@ -1041,12 +1086,20 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
             <p class="meta-line" id="auth-note-line" style="margin-top:6px">Guest recordings stay strictly inside this browser (IndexedDB). They are never uploaded automatically.</p>
           </div>
           <div class="usage-card" id="appearance-settings-card">
-            <h2 style="margin:0;font-size:18px">Appearance</h2>
+            <h2 style="margin:0;font-size:18px">Preferences</h2>
             <p class="meta-line">Warm paper light and quiet dark themes are both designed for comfortable reading.</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
               <button type="button" class="btn-outline" id="settings-theme-light">Light</button>
               <button type="button" class="btn-outline" id="settings-theme-dark">Dark</button>
             </div>
+            <label class="check-line" style="margin-top:10px;min-height:44px">
+              <input type="checkbox" id="pref-large-text">
+              <span>Larger text for easier reading</span>
+            </label>
+            <label class="check-line" style="min-height:44px">
+              <input type="checkbox" id="pref-sound-effects">
+              <span>Subtle sound effects when saving (off by default)</span>
+            </label>
           </div>
           <div class="usage-card" id="pwa-install-card">
             <h2 style="margin:0;font-size:18px">Install BolPotli</h2>
@@ -1054,7 +1107,12 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
             <button type="button" class="btn-primary" id="pwa-install-btn" hidden style="align-self:flex-start">Install app</button>
             <p class="meta-line" id="pwa-ios-hint" hidden>On iPhone or iPad, tap Share in Safari, then choose <strong>Add to Home Screen</strong>.</p>
           </div>
-          <div class="usage-card" id="server-status-card">
+          <div class="usage-card" id="about-settings-card">
+            <h2 style="margin:0;font-size:18px">About BolPotli</h2>
+            <p class="meta-line">Keep the way they say it. Privacy-first family voice archive built with Sarvam AI.</p>
+            <p class="meta-line" style="margin-top:4px">Version 0.8.0 · Consent-first local, guest &amp; cloud storage.</p>
+          </div>
+          <div class="usage-card" id="server-status-card" hidden>
             <h2 style="margin:0;font-size:18px">Server status</h2>
             <p class="meta-line" id="server-status-line">Checking…</p>
           </div>
@@ -1551,7 +1609,9 @@ function renderLibrary(){
     return true
   })
   $('lib-count').textContent=personalMems.length?`${personalMems.length} saved`:''
-  $('personal-empty').hidden=(personalMems.length>0||Boolean(q)||activeCat!=='all')
+  const isLibEmpty=(personalMems.length===0&&!q&&activeCat==='all')
+  document.body.setAttribute('data-lib-empty',isLibEmpty?'true':'false')
+  $('personal-empty').hidden=!isLibEmpty
   const pList=$('personal-list');pList.replaceChildren()
   filtered.forEach(m=>{
     const row=document.createElement('div');row.className='mem-row'
@@ -3384,6 +3444,149 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){
 // Boot cleanly to Library Home (wait for mode & auth restoration before library fetch; zero paid calls)
 modeReadyPromise=refreshMode()
 modeReadyPromise.then(()=>loadLibrary())
+</script>
+<!-- Left-hand mobile navigation drawer -->
+<div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+<aside id="mobile-drawer" class="mobile-drawer" role="dialog" aria-modal="true" aria-label="More options">
+  <div class="drawer-head">
+    <div style="display:flex;align-items:center;gap:8px">
+      <img src="/static/brand/potlu.svg" alt="" width="28" height="28">
+      <strong style="font-size:17px">BolPotli</strong>
+    </div>
+    <button type="button" class="icon-btn" id="drawer-close-btn" aria-label="Close menu">✕</button>
+  </div>
+  <p class="meta-line" id="drawer-profile-line" style="margin:2px 12px 6px">Local device archive</p>
+  <button type="button" class="drawer-item" id="drawer-docs-btn">Scanned documents</button>
+  <button type="button" class="drawer-item" id="drawer-journal-btn">Voice Journal</button>
+  <button type="button" class="drawer-item" id="drawer-import-btn">Import audio</button>
+  <div class="overflow-sep"></div>
+  <button type="button" class="drawer-item" id="drawer-settings-btn">Settings</button>
+  <button type="button" class="drawer-item" id="drawer-help-btn">Help &amp; feedback</button>
+</aside>
+<div id="workflow-toast" class="workflow-toast" role="status" aria-live="polite" hidden></div>
+<script>
+(()=>{
+  const drawer=document.getElementById('mobile-drawer')
+  const backdrop=document.getElementById('drawer-backdrop')
+  const openBtn=document.getElementById('drawer-open-btn')
+  const closeBtn=document.getElementById('drawer-close-btn')
+  function setDrawer(open){
+    if(!drawer||!backdrop)return
+    drawer.classList.toggle('open',open)
+    backdrop.classList.toggle('open',open)
+    if(openBtn)openBtn.setAttribute('aria-expanded',open?'true':'false')
+    if(open&&closeBtn)closeBtn.focus()
+    else if(!open&&openBtn)openBtn.focus()
+  }
+  if(openBtn)openBtn.onclick=()=>setDrawer(true)
+  if(closeBtn)closeBtn.onclick=()=>setDrawer(false)
+  if(backdrop)backdrop.onclick=()=>setDrawer(false)
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawer&&drawer.classList.contains('open'))setDrawer(false)})
+  let touchX=null
+  if(drawer){
+    drawer.addEventListener('touchstart',e=>{touchX=e.touches[0].clientX},{passive:true})
+    drawer.addEventListener('touchend',e=>{if(touchX!==null&&e.changedTouches[0].clientX-touchX<-60)setDrawer(false);touchX=null},{passive:true})
+  }
+  const byId=id=>document.getElementById(id)
+  if(byId('drawer-import-btn'))byId('drawer-import-btn').onclick=()=>{setDrawer(false);const inp=byId('import-input');if(inp)inp.click();else if(byId('rec-import-btn'))byId('rec-import-btn').click()}
+  if(byId('drawer-settings-btn'))byId('drawer-settings-btn').onclick=()=>{setDrawer(false);if(byId('settings-btn'))byId('settings-btn').click()}
+  if(byId('drawer-journal-btn'))byId('drawer-journal-btn').onclick=()=>{setDrawer(false);if(byId('dnav-record'))byId('dnav-record').click()}
+  if(byId('drawer-docs-btn'))byId('drawer-docs-btn').onclick=()=>{setDrawer(false);if(byId('dnav-library'))byId('dnav-library').click()}
+  if(byId('drawer-help-btn'))byId('drawer-help-btn').onclick=()=>{setDrawer(false);if(byId('settings-btn'))byId('settings-btn').click()}
+  if(byId('empty-import-btn'))byId('empty-import-btn').onclick=()=>{const inp=byId('import-input');if(inp)inp.click();else if(byId('rec-import-btn'))byId('rec-import-btn').click()}
+  if(byId('empty-scan-btn'))byId('empty-scan-btn').onclick=()=>{if(byId('dnav-record'))byId('dnav-record').click();setTimeout(()=>{const sb=byId('rec-scan-btn');if(sb)sb.click()},120)}
+
+  // Accessibility: Large text preference
+  const lt=byId('pref-large-text')
+  if(lt){
+    if(localStorage.getItem('bp_large_text')==='1'){lt.checked=true;document.documentElement.setAttribute('data-text-size','large')}
+    lt.onchange=()=>{
+      if(lt.checked){document.documentElement.setAttribute('data-text-size','large');localStorage.setItem('bp_large_text','1')}
+      else{document.documentElement.removeAttribute('data-text-size');localStorage.setItem('bp_large_text','0')}
+    }
+  }
+  // Optional subtle Web Audio chime (OFF by default, never runs while recording)
+  const snd=byId('pref-sound-effects')
+  if(snd){
+    snd.checked=(localStorage.getItem('bp_sound_fx')==='1')
+    snd.onchange=()=>localStorage.setItem('bp_sound_fx',snd.checked?'1':'0')
+  }
+  window.playBolPotliChime=(kind='ok')=>{
+    if(localStorage.getItem('bp_sound_fx')!=='1')return
+    try{
+      const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return
+      const c=new AC();const o=c.createOscillator();const g=c.createGain()
+      o.type='sine';o.frequency.value=kind==='ok'?587.33:440
+      g.gain.setValueAtTime(0.03,c.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,c.currentTime+0.18)
+      o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+0.2)
+    }catch{}
+  }
+  // Sticky mini-player synced to #detail-audio
+  const scrollEl=byId('app-scroll')
+  const mini=byId('sticky-mini-player')
+  const miniBtn=byId('mini-play-btn')
+  const miniTitle=byId('mini-title')
+  const miniTime=byId('mini-time')
+  const audioEl=byId('detail-audio')
+  if(miniBtn&&audioEl){
+    miniBtn.onclick=()=>{if(audioEl.getAttribute('src')){if(audioEl.paused)audioEl.play().catch(()=>{});else audioEl.pause()}}
+    audioEl.addEventListener('play',()=>{if(miniBtn)miniBtn.textContent='⏸'})
+    audioEl.addEventListener('pause',()=>{if(miniBtn)miniBtn.textContent='▶'})
+    audioEl.addEventListener('timeupdate',()=>{
+      if(!miniTime)return
+      const s=Math.max(0,Math.floor(audioEl.currentTime||0))
+      miniTime.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+    })
+  }
+  // Sticky mini-player synced to #detail-audio via IntersectionObserver on #detail-player-block
+  const playerBlock=byId('detail-player-block')
+  if(mini&&audioEl&&playerBlock&&'IntersectionObserver' in window){
+    const io=new IntersectionObserver(entries=>{
+      const e=entries[0]
+      const inDetail=document.body.getAttribute('data-view')==='detail'
+      const hasSrc=Boolean(audioEl.getAttribute('src'))
+      const show=inDetail&&hasSrc&&!e.isIntersecting
+      mini.hidden=!show
+      if(show&&miniTitle){const dt=byId('detail-title');if(dt)miniTitle.textContent=dt.textContent||'Recording'}
+    },{threshold:0.05})
+    io.observe(playerBlock)
+  }
+  // Central workflow toast + orchestrator helper
+  function showToast(msg,ms=0){
+    const t=byId('workflow-toast');if(!t)return
+    t.textContent=msg;t.hidden=false
+    if(ms>0)setTimeout(()=>{if(t.textContent===msg)t.hidden=true},ms)
+  }
+  window.runMemoryWorkflow=async(memoryId,action,opts={})=>{
+    if(!memoryId)return null
+    if(!navigator.onLine){showToast('You are offline. Your recording stays saved on this device.',3500);return null}
+    const pr=await apiFetch('/v1/memories/'+encodeURIComponent(memoryId)+'/plan',{method:'POST',headers:HDR_JSON,body:JSON.stringify({action,target_language:opts.target_language||'en-IN'})})
+    const plan=await pr.json().catch(()=>({}))
+    if(!pr.ok){showToast(plan.error||'Could not check required steps.',3500);return null}
+    if(plan.reuse_existing){showToast('Ready.',1500);return plan}
+    if(!plan.ready){showToast(plan.message||'This action is unavailable right now.',4000);return plan}
+    if(plan.requires_consent&&!opts.skipConfirm){
+      const est=typeof plan.estimated_inr==='number'?` (~₹${plan.estimated_inr.toFixed(2)} est.)`:''
+      if(!confirm(`${plan.label||'Process memory'}${est}\n\nThis sends only this item to Sarvam AI. Continue?`))return null
+    }
+    for(const st of (plan.steps||[])){
+      showToast(st.message||'Working…')
+      if(st.step==='transcribe'){
+        const r=await apiFetch('/v1/memories/'+encodeURIComponent(memoryId)+'/transcribe',{method:'POST',headers:HDR_JSON,body:JSON.stringify({consent:true})})
+        if(!r.ok){const j=await r.json().catch(()=>({}));showToast(j.error||'Transcription failed. Your recording is safe.',4000);return null}
+      }else if(st.step==='organise'){
+        const r=await apiFetch('/v1/memories/'+encodeURIComponent(memoryId)+'/organise',{method:'POST',headers:HDR_JSON,body:JSON.stringify({use_live_llm:true,consent:true})})
+        if(!r.ok){const j=await r.json().catch(()=>({}));showToast(j.error||'Organisation failed. Transcript is saved.',4000);return null}
+      }else if(st.step==='translate'){
+        const r=await apiFetch('/v1/memories/'+encodeURIComponent(memoryId)+'/translate',{method:'POST',headers:HDR_JSON,body:JSON.stringify({target_language:opts.target_language||'en-IN',consent:true})})
+        if(!r.ok){const j=await r.json().catch(()=>({}));showToast(j.error||'Translation failed. Your text is safe.',4000);return null}
+      }
+    }
+    window.playBolPotliChime('ok')
+    showToast('Ready.',2200)
+    return {ok:true,plan}
+  }
+})();
 </script>
 </body>
 </html>

@@ -609,6 +609,31 @@ class App(BaseHTTPRequestHandler):
                 )
                 return self.send(200, mem)
 
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/transcribe", path)
+            if m:
+                user = self._resolve_user()
+                self._block_guest_paid_ai(user)
+                body = self._read_json()
+                res = svc.transcribe_memory(
+                    m.group(1),
+                    owner_id=user.owner_id,
+                    consent_granted=bool(body.get("consent")),
+                    language_code=str(body.get("language") or body.get("language_code") or ""),
+                )
+                return self.send(200, res)
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/plan", path)
+            if m:
+                user = self._resolve_user()
+                body = self._read_json()
+                res = svc.resolve_workflow_plan(
+                    m.group(1),
+                    str(body.get("action") or "organise"),
+                    owner_id=user.owner_id,
+                    target_language=str(body.get("target_language") or "en-IN"),
+                )
+                return self.send(200, res)
+
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/organise", path)
             if m:
                 user = self._resolve_user()

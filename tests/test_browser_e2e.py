@@ -83,7 +83,7 @@ class TestBolPotliBrowserE2E(unittest.TestCase):
             self.assertEqual(page.locator("body").get_attribute("data-view"), "library")
             self.assertIn("Your memories", page.locator("#lib-heading").inner_text())
             self.assertTrue(page.locator("#personal-empty").is_visible())
-            self.assertIn("Whose voice would you like to keep?", page.locator("#personal-empty").inner_text())
+            self.assertIn("Every family has a story worth keeping.", page.locator("#personal-empty").inner_text())
             self.assertTrue(page.locator("#empty-record-btn").is_visible())
             self.assertTrue(page.locator("#empty-examples-btn").is_visible())
 

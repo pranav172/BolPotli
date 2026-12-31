@@ -213,7 +213,7 @@ def hybrid_rank_segments(
             "semantic_score": round(sem_score, 4),
         }
         scored.append(entry)
-    scored.sort(key=lambda x: (-x["score"], str(x.get("memory_id") or "")))
+    scored.sort(key=lambda x: (-x["score"], -len(str(x.get("text") or "")), str(x.get("title") or "").lower(), str(x.get("memory_id") or "")))
     return scored[:max(1, top_k)]
 
 

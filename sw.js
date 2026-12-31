@@ -3,12 +3,17 @@
  * magic links, private recordings, transcripts, share links, AI responses,
  * or any URL containing query strings or hash fragments.
  */
-const CACHE_NAME = 'bolpotli-shell-v4';
+const CACHE_NAME = 'bolpotli-shell-v5';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
   '/static/brand/potlu.svg',
   '/static/brand/potlu-animated.svg',
+  '/static/brand/potlu-listening.svg',
+  '/static/brand/potlu-thinking.svg',
+  '/static/brand/potlu-saved.svg',
+  '/static/brand/potlu-no-results.svg',
+  '/static/brand/potlu-offline.svg',
   '/static/icons/favicon.svg',
   '/static/icons/favicon.ico',
   '/static/icons/favicon-16.png',
