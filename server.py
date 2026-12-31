@@ -293,13 +293,16 @@ class App(BaseHTTPRequestHandler):
             sw = ROOT / "sw.js"
             if sw.is_file():
                 return self.send(200, sw.read_bytes(), "application/javascript; charset=utf-8", extra_headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
-        if path.startswith("/static/icons/"):
-            icon_name = path[len("/static/icons/"):]
-            if re.fullmatch(r"[a-zA-Z0-9._-]+\.png", icon_name):
-                icon_path = ROOT / "static" / "icons" / icon_name
-                if icon_path.is_file():
-                    return self.send(200, icon_path.read_bytes(), "image/png", extra_headers={"Cache-Control": "public, max-age=604800"})
-            return self.send(404, {"error": "Icon not found."})
+        if path.startswith("/static/icons/") or path.startswith("/static/brand/"):
+            subdir = "icons" if path.startswith("/static/icons/") else "brand"
+            asset_name = path[len(f"/static/{subdir}/"):]
+            mime_map = {".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
+            if re.fullmatch(r"[a-zA-Z0-9._-]+\.(?:png|svg|ico)", asset_name):
+                asset_path = ROOT / "static" / subdir / asset_name
+                if asset_path.is_file():
+                    ct = mime_map.get(asset_path.suffix.lower(), "application/octet-stream")
+                    return self.send(200, asset_path.read_bytes(), ct, extra_headers={"Cache-Control": "public, max-age=604800"})
+            return self.send(404, {"error": "Asset not found."})
         if path in ("/healthz", "/health"):
             return self.send(200, {"status": "ok", "version": "0.8.0", "storage_mode": get_storage_mode()})
         if not self._check_host():
@@ -605,6 +608,31 @@ class App(BaseHTTPRequestHandler):
                     language_code=str(body.get("language_code") or ""),
                 )
                 return self.send(200, mem)
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/transcribe", path)
+            if m:
+                user = self._resolve_user()
+                self._block_guest_paid_ai(user)
+                body = self._read_json()
+                res = svc.transcribe_memory(
+                    m.group(1),
+                    owner_id=user.owner_id,
+                    consent_granted=bool(body.get("consent")),
+                    language_code=str(body.get("language") or body.get("language_code") or ""),
+                )
+                return self.send(200, res)
+
+            m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/plan", path)
+            if m:
+                user = self._resolve_user()
+                body = self._read_json()
+                res = svc.resolve_workflow_plan(
+                    m.group(1),
+                    str(body.get("action") or "organise"),
+                    owner_id=user.owner_id,
+                    target_language=str(body.get("target_language") or "en-IN"),
+                )
+                return self.send(200, res)
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/organise", path)
             if m:

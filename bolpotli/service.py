@@ -35,10 +35,16 @@ from .intelligence import (
     DocumentAIClient,
     PrismDecisionClient,
     TokenFactoryEmbeddingsClient,
+    _ENTITY_GROUPS,
+    _FRIENDLY_STATUS_LABELS,
+    check_evidence_eligibility,
+    deduplicate_evidence,
     estimate_embedding_inr,
     estimate_prism_inr,
     feature_enabled,
     hybrid_rank_segments,
+    natural_speaker_name,
+    parse_query_intent,
     validate_generated_answer,
 )
 from .pricing import estimate_llm_inr, estimate_stt_inr, estimate_translate_inr, estimate_tts_inr
@@ -908,6 +914,7 @@ class BolPotliService:
         asset = self.db.query_one(
             "SELECT * FROM assets WHERE memory_id = ? ORDER BY created_at DESC LIMIT 1",
             (memory_id,),
+            owner_id=owner_id,
         )
         if not asset:
             raise ServiceError(400, "no_audio", "Attach or record an audio clip first.")
@@ -2206,15 +2213,13 @@ class BolPotliService:
                 "conversation_context": None,
             }
 
-        # Resolve short elliptical follow-up questions ("And sugar?", "What about salt?", "और चीनी?")
+        # Structured query understanding — explicitly named ingredients/recipes override prior context
+        intent_info = parse_query_intent(q)
         effective_query = q
         ctx = conversation_context if isinstance(conversation_context, dict) else {}
         ctx_mem_id = str(ctx.get("last_memory_id") or "").strip()
         ctx_title = str(ctx.get("last_title") or "").strip()
-        is_followup_turn = bool(ctx_title or ctx_mem_id) and (
-            len(q.split()) <= 4
-            or q.lower().startswith(("and ", "what about ", "how about ", "और ", "इसमें "))
-        )
+        is_followup_turn = bool(ctx_title or ctx_mem_id) and bool(intent_info.get("is_incomplete_followup"))
         if is_followup_turn and ctx_title:
             effective_query = f"{q} {ctx_title}"
 
@@ -2248,27 +2253,24 @@ class BolPotliService:
         def _expand_aliases(txt: str) -> str:
             low = (txt or "").lower()
             extra = []
-            groups = (
-                ("cumin", "jeera", "जीरा"),
-                ("mustard", "sarson", "सरसों"),
-                ("milk", "doodh", "दूध"),
-                ("sugar", "cheeni", "चीनी"),
-                ("tea", "chai", "चाय"),
-                ("ginger", "adrak", "अदरक"),
-                ("potato", "aloo", "आलू"),
-                ("salt", "namak", "नमक"),
-                ("chilli", "chillies", "chili", "mirch", "मिर्च"),
+            for grp in _ENTITY_GROUPS.values():
+                if any(g in low for g in grp):
+                    extra.extend(grp)
+            for grp in (
                 ("grandmother", "dadi", "दादी"),
                 ("nani", "नानी"),
                 ("bicycle", "cycle", "साइकिल"),
                 ("childhood", "bachpan", "बचपन"),
-            )
-            for grp in groups:
+            ):
                 if any(g in low for g in grp):
                     extra.extend(grp)
             return " ".join(extra)
 
+        # Exclude follow-up answer memories from top-level mem_rows so they are NOT duplicated
+        linked_answer_ids = {str(f.get("answer_memory_id")) for f in fu_rows if f.get("answer_memory_id")}
         for r in mem_rows:
+            if str(r.get("id")) in linked_answer_ids:
+                continue
             phrases = self.db.loads_json(r.get("phrases_json"), []) or []
             if phrases:
                 for i, p in enumerate(phrases):
@@ -2327,7 +2329,7 @@ class BolPotliService:
                 "title": f.get("parent_title") or "Memory",
                 "speaker_label": f.get("parent_speaker") or "Follow-up speaker",
                 "text": ans_txt,
-                "aliases": str(f.get("field_name") or "") + " " + str(f.get("question_text") or ""),
+                "aliases": _expand_aliases(ans_txt + " " + str(f.get("field_name") or "")),
             })
 
         if include_samples:
@@ -2372,14 +2374,65 @@ class BolPotliService:
                 if res_id:
                     self._settle_budget(res_id, "uncertain", 0, None, owner_id=owner_id)
 
-        ranked = hybrid_rank_segments(effective_query, segments, owner_id=owner_id, query_embedding=query_emb, top_k=top_k)
+        # 1. Retrieve candidates (hybrid lexical + optional semantic embeddings)
+        ranked = hybrid_rank_segments(effective_query, segments, owner_id=owner_id, query_embedding=query_emb, top_k=max(top_k, 10))
+
+        # 2. Deduplicate repeated evidence while preserving parent memory links
+        ranked = deduplicate_evidence(ranked)
+
+        # Preserve aliases for eligibility check by enriching from source segments
+        seg_alias_map = {
+            (str(s.get("memory_id") or ""), str(s.get("segment_id") or "")): str(s.get("aliases") or "")
+            for s in segments
+        }
+        for m in ranked:
+            m["_aliases"] = seg_alias_map.get((str(m.get("memory_id") or ""), str(m.get("segment_id") or "")), "")
+
+        # 3. Separate retrieval from answer eligibility (entity + intent + recipe context gates)
+        elig_in = [dict(m, aliases=m.get("_aliases", "")) for m in ranked]
+        elig = check_evidence_eligibility(intent_info, elig_in)
+        for m in ranked:
+            m.pop("_aliases", None)
 
         # If this is a conversational follow-up referencing a specific prior memory, prefer matches from that memory first
-        if is_followup_turn and ctx_mem_id and ranked:
-            same_mem = [m for m in ranked if str(m.get("memory_id") or "") == ctx_mem_id]
+        eligible_ranked = [
+            {k: v for k, v in c.items() if k != "aliases"}
+            for c in elig["eligible"]
+        ][:top_k]
+        if is_followup_turn and ctx_mem_id and eligible_ranked:
+            same_mem = [m for m in eligible_ranked if str(m.get("memory_id") or "") == ctx_mem_id]
             if same_mem:
-                other_mem = [m for m in ranked if str(m.get("memory_id") or "") != ctx_mem_id]
-                ranked = same_mem + other_mem
+                other_mem = [m for m in eligible_ranked if str(m.get("memory_id") or "") != ctx_mem_id]
+                eligible_ranked = same_mem + other_mem
+
+        # If NO candidate is eligible to answer the question -> honest ABSENT (never present unrelated evidence!)
+        if elig["status_override"] == "absent" or not eligible_ranked:
+            return {
+                "status": "absent",
+                "status_label": _FRIENDLY_STATUS_LABELS["absent"],
+                "answer": elig["abstention_message"] or "I couldn't find that in your saved memories.",
+                "matches": [],
+                "decision": {
+                    "model": "evidence-eligibility-v1",
+                    "sufficiency": "insufficient",
+                    "followup_action": "ask_clarification",
+                    "fallback": True,
+                    "note": "No candidate evidence satisfied entity and question-intent eligibility.",
+                },
+                "query_intent": {
+                    "entities": intent_info.get("entities") or [],
+                    "intent": intent_info.get("intent") or "general",
+                    "recipes": intent_info.get("recipes") or [],
+                },
+                "suggested_followup": "Record a short note with this detail so you can find it later.",
+                "used_embeddings": used_embeddings,
+                "used_prism": False,
+                "used_generation": False,
+                "generation_validated": False,
+                "conversation_context": None,
+            }
+
+        ranked = eligible_ranked
 
         # Prism evidence verification (optional live, otherwise query-aware deterministic fallback)
         prism_cli = PrismDecisionClient(self.sarvam.api_key if (use_prism and consent_granted and feature_enabled("BOLPOTLI_ENABLE_PRISM")) else "")
@@ -2431,17 +2484,18 @@ class BolPotliService:
         top = ranked[0]
         used_generation = False
         generation_validated = False
+        nat_speaker = natural_speaker_name(top.get("speaker_label"))
         if suff == "contradictory":
             status = "contradictory"
-            answer = "These recordings mention different details. Please review both sources below before choosing."
+            answer = "I found different answers in your memories. Please check both sources below."
             suggested = "Which of these recorded details should be kept?"
         elif suff == "ambiguous":
             status = "ambiguous"
-            answer = "Different recipes mention different measurements. Please specify which recipe or speaker you mean."
+            answer = "Different recipes mention different measurements. Which recipe or speaker did you mean?"
             suggested = "Which recipe or speaker did you want to check?"
         else:
             status = "supported"
-            answer = f"{top['speaker_label']} mentioned: {top['text']}"
+            answer = f"{nat_speaker} mentioned: {top['text']}"
             suggested = None
 
             # Optional Sarvam 105B grounded synthesis (safe default: OFF)
@@ -2502,6 +2556,7 @@ class BolPotliService:
         }
         return {
             "status": status,
+            "status_label": _FRIENDLY_STATUS_LABELS.get(status, status),
             "answer": answer,
             "matches": ranked,
             "decision": {
@@ -2511,12 +2566,124 @@ class BolPotliService:
                 "fallback": bool(decision.get("fallback")),
                 "note": decision.get("note") or "",
             },
+            "query_intent": {
+                "entities": intent_info.get("entities") or [],
+                "intent": intent_info.get("intent") or "general",
+                "recipes": intent_info.get("recipes") or [],
+            },
             "suggested_followup": suggested,
             "used_embeddings": used_embeddings,
             "used_prism": used_prism,
             "used_generation": used_generation,
             "generation_validated": generation_validated,
             "conversation_context": next_ctx,
+        }
+
+    def resolve_workflow_plan(
+        self,
+        memory_id: str,
+        action: str,
+        *,
+        owner_id: str = "local",
+        target_language: str = "en-IN",
+    ) -> dict[str, Any]:
+        """Central prerequisite resolver shared across recording, detail, Ask, document, and journal workflows.
+
+        Returns exact required steps, estimated cost, and reuse flags without invoking any paid provider.
+        """
+        act = (action or "").strip().lower()
+        if act not in ("transcribe", "organise", "translate", "ask"):
+            raise ServiceError(400, "invalid_action", "Supported actions are transcribe, organise, translate, and ask.")
+        mem = self.get_memory(memory_id, owner_id=owner_id)
+        has_audio = bool(mem.get("asset"))
+        tr = mem.get("transcript") or {}
+        tr_text = str(tr.get("text") or "").strip()
+        notes = str(mem.get("notes") or "").strip()
+        has_text = bool(tr_text or notes)
+        is_document = mem.get("kind") == "document"
+        derivs = mem.get("derivatives") or []
+        has_valid_deriv = any(not d.get("stale") for d in derivs)
+        translations = mem.get("translations") or {}
+        has_valid_trans = bool(translations.get(target_language) and not (translations.get(target_language) or {}).get("stale"))
+        duration_ms = (mem.get("asset") or {}).get("duration_ms")
+        est_stt = estimate_stt_inr(duration_ms, conservative=True) if has_audio else 0.0
+        est_org = estimate_llm_inr(600, 600)
+        est_tr = estimate_translate_inr(max(20, len(tr_text or notes)))
+        budget_rem = max(0.0, get_daily_budget_inr() - self.daily_spend_inr())
+
+        steps: list[dict[str, Any]] = []
+        label = act.capitalize()
+        est_total = 0.0
+        requires_consent = False
+
+        if not has_audio and not has_text:
+            return {
+                "memory_id": memory_id,
+                "action": act,
+                "ready": False,
+                "blocked_reason": "missing_content",
+                "message": "Add text or record an audio clip first.",
+                "label": "Add text manually",
+                "steps": [],
+                "estimated_inr": 0.0,
+                "budget_remaining_inr": round(budget_rem, 4),
+                "requires_consent": False,
+            }
+
+        if act == "transcribe":
+            if has_text and not has_audio:
+                return {"memory_id": memory_id, "action": act, "ready": True, "label": "Text already available", "steps": [], "estimated_inr": 0.0, "budget_remaining_inr": round(budget_rem, 4), "requires_consent": False, "reuse_existing": True}
+            if has_text:
+                return {"memory_id": memory_id, "action": act, "ready": True, "label": "Transcript already ready", "steps": [], "estimated_inr": 0.0, "budget_remaining_inr": round(budget_rem, 4), "requires_consent": False, "reuse_existing": True}
+            steps.append({"step": "transcribe", "message": "Turning speech into text…", "estimated_inr": est_stt})
+            est_total += est_stt
+            requires_consent = True
+            label = "Transcribe"
+        elif act == "organise":
+            if has_valid_deriv:
+                return {"memory_id": memory_id, "action": act, "ready": True, "label": "Already organised", "steps": [], "estimated_inr": 0.0, "budget_remaining_inr": round(budget_rem, 4), "requires_consent": False, "reuse_existing": True}
+            if not has_text and has_audio and not is_document:
+                steps.append({"step": "transcribe", "message": "Turning speech into text…", "estimated_inr": est_stt})
+                est_total += est_stt
+                label = "Transcribe & Organise"
+            else:
+                label = "Organise"
+            steps.append({"step": "organise", "message": "Organising your recipe…", "estimated_inr": est_org})
+            est_total += est_org
+            requires_consent = True
+        elif act == "translate":
+            if has_valid_trans:
+                return {"memory_id": memory_id, "action": act, "ready": True, "label": "Translation ready", "steps": [], "estimated_inr": 0.0, "budget_remaining_inr": round(budget_rem, 4), "requires_consent": False, "reuse_existing": True}
+            if not has_text and has_audio and not is_document:
+                steps.append({"step": "transcribe", "message": "Turning speech into text…", "estimated_inr": est_stt})
+                est_total += est_stt
+                label = "Transcribe & Translate"
+            else:
+                label = "Translate"
+            steps.append({"step": "translate", "message": "Translating your memory…", "estimated_inr": est_tr})
+            est_total += est_tr
+            requires_consent = True
+        elif act == "ask":
+            if not has_text and has_audio and not is_document:
+                steps.append({"step": "transcribe", "message": "Turning speech into text…", "estimated_inr": est_stt})
+                est_total += est_stt
+                requires_consent = True
+                label = "Transcribe & Ask"
+            steps.append({"step": "ask", "message": "Searching your memory…", "estimated_inr": 0.0})
+
+        budget_ok = (est_total <= budget_rem) or (est_total == 0.0)
+        return {
+            "memory_id": memory_id,
+            "action": act,
+            "ready": budget_ok,
+            "blocked_reason": None if budget_ok else "budget_exhausted",
+            "message": None if budget_ok else "Daily AI budget is full. Your recording is safe — you can still add or edit text manually.",
+            "label": label,
+            "steps": steps,
+            "estimated_inr": round(est_total, 4),
+            "budget_remaining_inr": round(budget_rem, 4),
+            "requires_consent": requires_consent,
+            "reuse_existing": False,
         }
 
     def scan_document(

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Potlu no results">
+<g transform="rotate(-7 64 72)">
+<path fill="#B23F21" d="M40 36 28 16Q25 7 36 10L48 14Q61 18 75 13L91 8Q102 6 98 16L86 36Z"/>
+<path fill="#E86B3F" d="M48 14Q61 18 75 13L68 35H58Z"/>
+<path fill="#C54B29" d="M43 34C29 41 9 68 9 89C9 112 31 121 64 121S119 112 119 89C119 68 99 41 85 34Z"/>
+<path fill="none" stroke="#FFBC58" stroke-width="8" stroke-linecap="round" d="M39 34Q63 40 89 34"/>
+<g stroke="#FFF9E7" stroke-linecap="round" stroke-width="8"><path d="M46 66v14"/><path d="M82 66v14"/></g>
+<path d="M54 99h20" stroke="#FFF9E7" fill="none" stroke-width="5" stroke-linecap="round"/>
+</g>
+</svg>

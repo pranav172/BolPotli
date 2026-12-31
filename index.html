@@ -9,10 +9,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="BolPotli">
 <meta name="description" content="Preserve family voices, recipes, stories and wisdom.">
+<meta property="og:title" content="BolPotli — Keep the way they say it">
+<meta property="og:description" content="Preserve family voices, recipes, stories and wisdom.">
+<meta property="og:image" content="/static/brand/bolpotli-wordmark.png">
+<meta property="og:type" content="website">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/static/icons/favicon.svg">
+<link rel="icon" type="image/x-icon" href="/static/icons/favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="/static/icons/favicon-16.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png">
-<title>BolPotli · बोलपोटली</title>
+<title>BolPotli — Your memories</title>
 <style>
 :root{
   --paper:#FAF8F2;
@@ -33,6 +40,12 @@
   --radius-panel:16px;
   --page-max:1680px;
   --page-padding:clamp(20px,3vw,56px);
+  /* Centralized motion tokens */
+  --t-instant:100ms;
+  --t-fast:180ms;
+  --t-panel:260ms;
+  --t-celebrate:520ms;
+  --ease-out:cubic-bezier(0.22,1,0.36,1);
   --section-gap:32px;
   --content-gap:24px;
   --control-gap:12px;
@@ -40,6 +53,16 @@
   --font-serif:Georgia,"Times New Roman",serif;
   --font-sans:system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari","Nirmala UI",sans-serif;
 }
+/* Conversational Ask message thread */
+.ask-thread{display:flex;flex-direction:column;gap:14px;padding-bottom:8px}
+.ask-turn{display:flex;flex-direction:column;gap:8px;animation:bpFadeUp var(--t-fast) var(--ease-out) both}
+.ask-user-bubble{align-self:flex-end;max-width:85%;background:var(--accent);color:var(--on-accent);padding:11px 16px;border-radius:16px 16px 4px 16px;font-size:16px;line-height:1.45;word-break:break-word}
+.ask-bot-bubble{align-self:flex-start;width:100%;max-width:680px;background:var(--surface);border:1px solid var(--divider);padding:14px 16px;border-radius:16px 16px 16px 4px;display:flex;flex-direction:column;gap:10px}
+.ask-friendly-status{display:inline-flex;align-items:center;font-size:13px;font-weight:600;color:var(--accent);letter-spacing:0.01em}
+.ask-actions-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ask-composer{position:sticky;bottom:0;background:var(--paper);padding-top:10px;padding-bottom:6px;border-top:1px solid var(--divider);z-index:5}
+@keyframes bpFadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.ask-turn{animation:none}}
 :root[data-theme="dark"]{
   --paper:#171816;
   --surface:#222320;
@@ -551,6 +574,47 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
   display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;
   font-size:14px;font-weight:500;
 }
+/* Mobile hamburger drawer */
+.mobile-menu-btn{display:none;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;border:none;background:transparent;color:var(--ink);cursor:pointer;flex-shrink:0}
+.mobile-menu-btn:hover{background:var(--secondary)}
+@media(max-width:767px){.mobile-menu-btn{display:inline-flex}}
+.drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.42);z-index:80;opacity:0;pointer-events:none;transition:opacity var(--t-fast) var(--ease-out)}
+.drawer-backdrop.open{opacity:1;pointer-events:auto}
+.mobile-drawer{position:fixed;top:0;left:0;bottom:0;width:min(300px,84vw);background:var(--surface);border-right:1px solid var(--divider);z-index:85;transform:translateX(-100%);transition:transform var(--t-panel) var(--ease-out);display:flex;flex-direction:column;padding:16px;gap:8px;overflow-y:auto}
+.mobile-drawer.open{transform:translateX(0)}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--divider)}
+.drawer-item{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:0 12px;border:none;border-radius:10px;background:transparent;color:var(--ink);font-size:16px;font-weight:500;text-align:left;cursor:pointer}
+.drawer-item:hover,.drawer-item:focus-visible{background:var(--secondary)}
+/* Sticky mini-player */
+.mini-player{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--divider);border-radius:12px;padding:8px 14px;margin-bottom:12px;box-shadow:0 4px 16px rgba(0,0,0,0.06);animation:bpFadeUp var(--t-fast) var(--ease-out) both}
+.mini-player[hidden]{display:none}
+.mini-play-btn{width:40px;height:40px;border-radius:50%;border:none;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.mini-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:600}
+.mini-time{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+/* Large text accessibility preference */
+:root[data-text-size="large"] body{font-size:18px}
+/* Desktop empty library collapse: single centered column, no placeholder pane, no empty filters */
+body[data-view="library"][data-lib-empty="true"] .desktop-workspace-hint{display:none!important}
+body[data-view="library"][data-lib-empty="true"] .library-split{display:block!important;grid-template-columns:1fr!important}
+body[data-view="library"][data-lib-empty="true"] #view-library{max-width:680px!important;margin:0 auto!important;padding-top:clamp(24px,6vh,72px)!important}
+body[data-view="library"][data-lib-empty="true"] #view-library .empty-state{text-align:center;align-items:center}
+body[data-view="library"][data-lib-empty="true"] #view-library .empty-actions{justify-content:center}
+body[data-view="library"][data-lib-empty="true"] #lib-search,
+body[data-view="library"][data-lib-empty="true"] .chip-row,
+body[data-view="library"][data-lib-empty="true"] #speaker-chips,
+body[data-view="library"][data-lib-empty="true"] #lib-view-toggle{display:none!important}
+/* Desktop/tablet list/grid toggle */
+.lib-view-toggle{display:none;align-items:center;gap:4px}
+@media(min-width:768px){.lib-view-toggle{display:inline-flex}}
+.lib-view-btn{min-height:36px;padding:0 10px;border:1px solid var(--divider);border-radius:8px;background:var(--surface);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer}
+.lib-view-btn[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.lib-grid-active{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.fav-btn{min-width:36px;min-height:36px;border:none;border-radius:999px;background:transparent;color:var(--muted);font-size:18px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.fav-btn[aria-pressed="true"]{color:var(--accent)}
+.fav-btn:hover{background:var(--secondary)}
+/* Workflow progress toast */
+.workflow-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:500;z-index:95;box-shadow:0 8px 24px rgba(0,0,0,0.22);display:flex;align-items:center;gap:10px;max-width:92vw}
+.workflow-toast[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
 }
@@ -566,14 +630,15 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
   <!-- Header -->
   <header class="app-header">
     <div class="header-inner">
-      <button type="button" class="brand" id="brand-btn" aria-label="BolPotli library">
-        <svg aria-hidden="true" viewBox="0 0 34 38">
-          <path fill="var(--accent)" d="M8 2Q17 6 26 2L22 11Q38 31 23 35Q17 37 11 35Q-4 31 12 11Z"/>
-          <path d="M9 11h16M10 24v-5m5 9V16m5 10v-8m5 6v-4" stroke="#FAF9F6" stroke-width="2.3" stroke-linecap="round"/>
-        </svg>
-        <span class="brand-name">BolPotli</span>
-        <span class="brand-hi" lang="hi">बोलपोटली</span>
-      </button>
+      <div style="display:flex;align-items:center;gap:6px;min-width:0">
+        <button type="button" class="mobile-menu-btn" id="drawer-open-btn" aria-label="Open menu" aria-controls="mobile-drawer" aria-expanded="false">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <button type="button" class="brand" id="brand-btn" aria-label="BolPotli library">
+          <img src="/static/brand/potlu-animated.svg" alt="" width="34" height="34" style="width:34px;height:34px;display:block;flex-shrink:0">
+          <span class="brand-name" style="letter-spacing:-0.03em">BolPotli</span>
+        </button>
+      </div>
 
       <nav class="desktop-nav" aria-label="Primary navigation">
         <button type="button" class="nav-pill" id="dnav-library" aria-current="page">
@@ -619,9 +684,15 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
     <!-- DESTINATION 1: LIBRARY HOME (desktop master-detail shell) -->
     <div class="library-split">
     <section id="view-library" class="page-wrap" aria-labelledby="lib-heading">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
-        <h1 id="lib-heading" class="page-title">Your memories</h1>
-        <span id="lib-count" class="meta-line"></span>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+          <h1 id="lib-heading" class="page-title">Your memories</h1>
+          <span id="lib-count" class="meta-line"></span>
+        </div>
+        <div id="lib-view-toggle" class="lib-view-toggle" role="group" aria-label="Library layout">
+          <button type="button" class="lib-view-btn" id="lib-layout-list" aria-pressed="true">List</button>
+          <button type="button" class="lib-view-btn" id="lib-layout-grid" aria-pressed="false">Grid</button>
+        </div>
       </div>
 
       <label for="lib-search" class="sr-only">Search your memories</label>
@@ -634,14 +705,18 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
         <button type="button" class="chip" data-cat="recipe" aria-pressed="false">Recipes</button>
         <button type="button" class="chip" data-cat="story" aria-pressed="false">Stories</button>
         <button type="button" class="chip" data-cat="skill" aria-pressed="false">Skills</button>
+        <button type="button" class="chip" data-cat="fav" aria-pressed="false">Favourites</button>
       </div>
 
       <div id="personal-empty" class="empty-state" hidden>
-        <h2>Whose voice would you like to keep?</h2>
+        <img src="/static/brand/potlu-animated.svg" alt="Potlu welcoming mascot" width="84" height="84" style="width:84px;height:84px;margin:0 auto 10px;display:block">
+        <h2>Every family has a story worth keeping.</h2>
         <p class="meta-line" style="font-size:16px">Save a family recipe, story, or everyday tip in their own voice.</p>
         <div class="empty-actions">
           <button type="button" class="btn-primary" id="empty-record-btn">Record your first memory</button>
-          <button type="button" class="btn-outline" id="empty-examples-btn">Explore examples</button>
+          <button type="button" class="btn-outline" id="empty-import-btn">Import audio</button>
+          <button type="button" class="btn-outline" id="empty-scan-btn">Scan a page</button>
+          <button type="button" class="btn-link" id="empty-examples-btn">Explore examples</button>
         </div>
       </div>
 
@@ -661,6 +736,13 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
       <h1 id="rec-heading" class="page-title">Record a memory</h1>
 
       <!-- Ready / Active state -->
+      <div id="rec-draft-banner" class="inline-banner" hidden style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <span>Unfinished recording draft found on this device.</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn-primary" id="draft-resume-btn" style="min-height:38px;padding:0 12px">Resume draft</button>
+          <button type="button" class="btn-outline" id="draft-discard-btn" style="min-height:38px;padding:0 12px">Discard draft</button>
+        </div>
+      </div>
       <div id="rec-capture" class="rec-stage">
         <p class="meta-line" id="rec-privacy" style="font-size:16px">Ask before recording someone.</p>
         <p class="rec-badge" id="rec-indicator" hidden><span class="rec-dot" aria-hidden="true"></span><span id="rec-indicator-text">Recording</span></p>
@@ -810,37 +892,39 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
 
     <!-- DESTINATION 3: ASK -->
     <section id="view-ask" class="page-wrap narrow" hidden aria-labelledby="ask-heading">
-      <h1 id="ask-heading" class="page-title">What would you like to remember?</h1>
-      <p class="meta-line" style="font-size:16px">Ask about your saved recipes, stories and skills. Results link directly back to the original voice.</p>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div>
+          <h1 id="ask-heading" class="page-title" style="margin-bottom:4px">Ask your memories</h1>
+          <p class="meta-line" style="font-size:15px;margin:0">Every answer links back to the original voice.</p>
+        </div>
+        <button type="button" id="ask-new-conv-btn" class="btn-outline" hidden style="min-height:40px">New conversation</button>
+      </div>
 
-      <form id="ask-form" style="display:flex;flex-direction:column;gap:12px">
+      <div id="ask-suggestions-box" class="ask-suggestions" aria-label="Suggested questions">
+        <button type="button" class="ask-sugg-btn" data-q="sugar">How much sugar?</button>
+        <button type="button" class="ask-sugg-btn" data-q="chai">What about making chai?</button>
+        <button type="button" class="ask-sugg-btn" data-q="jeera">When should I add cumin?</button>
+      </div>
+
+      <div id="ask-results" class="ask-thread" aria-live="polite"></div>
+
+      <form id="ask-form" class="ask-composer" style="display:flex;flex-direction:column;gap:8px">
         <label for="ask-input" class="sr-only">Ask a question</label>
         <div style="display:flex;gap:8px;align-items:center">
           <input type="search" id="ask-input" class="search-input" placeholder="Ask about your memories…" style="flex:1;min-width:0">
           <button type="button" class="btn-outline" id="ask-mic-btn" aria-label="Ask with voice" style="min-width:52px;min-height:52px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
           </button>
+          <button type="submit" class="btn-dark" style="min-height:52px;padding:0 18px">Ask</button>
         </div>
-        <p id="ask-voice-status" class="meta-line" hidden></p>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-          <label class="check-line" style="min-height:44px">
+          <p id="ask-voice-status" class="meta-line" style="margin:0" hidden></p>
+          <label class="check-line" style="min-height:36px;font-size:13px;color:var(--muted)">
             <input type="checkbox" id="ask-include-samples">
             <span>Include examples</span>
           </label>
-          <div style="display:flex;gap:8px;align-items:center">
-            <button type="button" id="ask-new-conv-btn" class="btn-outline" hidden>New conversation</button>
-            <button type="submit" class="btn-dark">Search</button>
-          </div>
         </div>
       </form>
-
-      <div class="ask-suggestions" aria-label="Example questions">
-        <button type="button" class="ask-sugg-btn" data-q="sugar">How much sugar goes into Maa's kheer?</button>
-        <button type="button" class="ask-sugg-btn" data-q="chai">What did Maa say about making chai?</button>
-        <button type="button" class="ask-sugg-btn" data-q="jeera">When should I add cumin?</button>
-      </div>
-
-      <div id="ask-results" style="display:flex;flex-direction:column;gap:12px"></div>
     </section>
 
     <!-- DETAIL VIEW -->
@@ -849,6 +933,11 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
         <span>Back to library</span>
       </button>
+      <div id="sticky-mini-player" class="mini-player" hidden aria-label="Mini player">
+        <button type="button" class="mini-play-btn" id="mini-play-btn" aria-label="Play or pause">▶</button>
+        <span class="mini-title" id="mini-title">Recording</span>
+        <span class="mini-time" id="mini-time">0:00</span>
+      </div>
 
       <div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px">
@@ -881,6 +970,17 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
           <button type="button" class="seg-btn d-speed" data-speed="1" aria-pressed="true">1×</button>
           <button type="button" class="seg-btn d-speed" data-speed="1.25" aria-pressed="false">1.25×</button>
           <button type="button" class="seg-btn d-speed" data-speed="1.5" aria-pressed="false">1.5×</button>
+        </div>
+        <div id="detail-bookmarks-box" style="margin-top:10px;padding:12px;border:1px solid var(--divider);border-radius:12px;background:var(--surface)" hidden>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:14px">Bookmarks</strong>
+            <span class="meta-line" style="font-size:12px">Saved on this device</span>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <input type="text" id="bm-label-input" placeholder="Optional label (e.g. tadka trick)" style="flex:1;min-width:160px;min-height:40px;padding:0 10px;border:1px solid var(--divider);border-radius:8px;background:var(--paper);color:var(--ink)">
+            <button type="button" class="btn-outline" id="bm-add-btn" style="min-height:40px">Add bookmark</button>
+          </div>
+          <div id="bm-list" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div>
         </div>
       </div>
 
@@ -998,7 +1098,7 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
           <button type="button" class="settings-nav-btn" data-target="server-status-card">Server status</button>
         </nav>
         <div class="settings-main">
-          <div class="usage-card" id="usage-settings-card">
+          <div class="usage-card" id="usage-settings-card" hidden>
             <h2 style="margin:0;font-size:18px">Usage (estimated)</h2>
             <p class="meta-line" id="usage-summary">Loading…</p>
             <p class="meta-line">Values are conservative local estimates for budget protection, not official Sarvam billing. Check the Sarvam dashboard for actual debits.</p>
@@ -1020,12 +1120,20 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
             <p class="meta-line" id="auth-note-line" style="margin-top:6px">Guest recordings stay strictly inside this browser (IndexedDB). They are never uploaded automatically.</p>
           </div>
           <div class="usage-card" id="appearance-settings-card">
-            <h2 style="margin:0;font-size:18px">Appearance</h2>
+            <h2 style="margin:0;font-size:18px">Preferences</h2>
             <p class="meta-line">Warm paper light and quiet dark themes are both designed for comfortable reading.</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
               <button type="button" class="btn-outline" id="settings-theme-light">Light</button>
               <button type="button" class="btn-outline" id="settings-theme-dark">Dark</button>
             </div>
+            <label class="check-line" style="margin-top:10px;min-height:44px">
+              <input type="checkbox" id="pref-large-text">
+              <span>Larger text for easier reading</span>
+            </label>
+            <label class="check-line" style="min-height:44px">
+              <input type="checkbox" id="pref-sound-effects">
+              <span>Subtle sound effects when saving (off by default)</span>
+            </label>
           </div>
           <div class="usage-card" id="pwa-install-card">
             <h2 style="margin:0;font-size:18px">Install BolPotli</h2>
@@ -1033,7 +1141,12 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
             <button type="button" class="btn-primary" id="pwa-install-btn" hidden style="align-self:flex-start">Install app</button>
             <p class="meta-line" id="pwa-ios-hint" hidden>On iPhone or iPad, tap Share in Safari, then choose <strong>Add to Home Screen</strong>.</p>
           </div>
-          <div class="usage-card" id="server-status-card">
+          <div class="usage-card" id="about-settings-card">
+            <h2 style="margin:0;font-size:18px">About BolPotli</h2>
+            <p class="meta-line">Keep the way they say it. Privacy-first family voice archive built with Sarvam AI.</p>
+            <p class="meta-line" style="margin-top:4px">Version 0.8.0 · Consent-first local, guest &amp; cloud storage.</p>
+          </div>
+          <div class="usage-card" id="server-status-card" hidden>
             <h2 style="margin:0;font-size:18px">Server status</h2>
             <p class="meta-line" id="server-status-line">Checking…</p>
           </div>
@@ -1365,11 +1478,24 @@ function showView(name){
   }
   const map={library:'library',detail:'library',ask:'ask',record:'record',settings:'library'}
   const active=map[name]||'library'
+  const pageTitles={
+    library:'BolPotli — Your memories',
+    detail:'BolPotli — Memory',
+    ask:'BolPotli — Ask',
+    record:'BolPotli — Record',
+    settings:'BolPotli — Settings',
+  }
+  document.title=pageTitles[name]||'BolPotli — Your memories'
   for(const id of ['dnav-library','dnav-ask','bnav-library','bnav-ask']){
     const match=id.endsWith(active)
     if(match)$(id).setAttribute('aria-current','page')
     else $(id).removeAttribute('aria-current')
   }
+  if(name!=='ask'&&typeof stopAskAudioMonitor==='function')stopAskAudioMonitor()
+  if(name==='detail'&&window.renderBookmarks)setTimeout(()=>window.renderBookmarks(),60)
+  if(name==='record'&&window.checkRecordingDraftBanner)window.checkRecordingDraftBanner()
+  if(name==='ask'&&window.refreshAskSuggestions)window.refreshAskSuggestions()
+  if(name!=='ask'&&typeof askRec!=='undefined'&&askRec&&askRec.state==='recording'){try{askRec.stop()}catch{}}
   $('app-scroll').scrollTop=0
   const heading=document.querySelector('#view-'+name+' h1')
   if(heading){
@@ -1516,13 +1642,16 @@ function renderLibrary(){
   renderSpeakerChips()
   const q=libFilter.trim().toLowerCase()
   const filtered=personalMems.filter(m=>{
-    if(activeCat!=='all'&&m.kind!==activeCat)return false
+    if(activeCat==='fav'&&!window.isFav(m.id))return false
+    if(activeCat!=='all'&&activeCat!=='fav'&&m.kind!==activeCat)return false
     if(activeSpeaker&&(m.speaker_label||'').trim()!==activeSpeaker)return false
     if(q&&!(m.title+' '+(m.speaker_label||'')+' '+(m.transcript_preview||'')).toLowerCase().includes(q))return false
     return true
   })
   $('lib-count').textContent=personalMems.length?`${personalMems.length} saved`:''
-  $('personal-empty').hidden=(personalMems.length>0||Boolean(q)||activeCat!=='all')
+  const isLibEmpty=(personalMems.length===0&&!q&&activeCat==='all')
+  document.body.setAttribute('data-lib-empty',isLibEmpty?'true':'false')
+  $('personal-empty').hidden=!isLibEmpty
   const pList=$('personal-list');pList.replaceChildren()
   filtered.forEach(m=>{
     const row=document.createElement('div');row.className='mem-row'
@@ -1548,7 +1677,13 @@ function renderLibrary(){
     const s=document.createElement('span');s.className='mem-sub';s.textContent=[m.speaker_label,kindLbl,lang].filter(Boolean).join(' · ')
     info.append(t,s)
     const dur=document.createElement('span');dur.className='mem-dur';dur.textContent=m.has_audio?(m.duration_ms?fmtMs(m.duration_ms):'Audio'):'Text'
-    row.append(info,dur);pList.append(row)
+    const fb=document.createElement('button');fb.type='button';fb.className='fav-btn'
+    const favOn=window.isFav?window.isFav(m.id):false
+    fb.setAttribute('aria-pressed',favOn?'true':'false')
+    fb.setAttribute('aria-label',(favOn?'Remove from':'Add to')+' favourites')
+    fb.textContent=favOn?'♥':'♡'
+    fb.onclick=ev=>{ev.stopPropagation();if(window.toggleFav){window.toggleFav(m.id);renderLibrary()}}
+    row.append(info,dur,fb);pList.append(row)
   })
   if(!filtered.length&&personalMems.length>0){
     const nm=document.createElement('p');nm.className='meta-line';nm.style.padding='16px 0'
@@ -2265,6 +2400,7 @@ if($('ask-new-conv-btn')){
   $('ask-new-conv-btn').onclick=()=>{
     askConvContext=null
     $('ask-new-conv-btn').hidden=true
+    if($('ask-suggestions-box'))$('ask-suggestions-box').hidden=false
     $('ask-input').value=''
     $('ask-results').replaceChildren()
     $('ask-input').focus()
@@ -2274,8 +2410,9 @@ if($('ask-new-conv-btn')){
 $('ask-form').onsubmit=async e=>{
   e.preventDefault()
   const q=$('ask-input').value.trim();if(!q)return
-  const box=$('ask-results');box.replaceChildren()
+  const box=$('ask-results')
   if(clientMode==='guest'){
+    box.replaceChildren()
     const ql=q.toLowerCase()
     const rows=await GuestDB.list()
     const hits=rows.filter(g=>((g.title||'')+' '+(g.speaker_label||'')+' '+(g.notes||'')+' '+(g.transcript_text||'')).toLowerCase().includes(ql))
@@ -2298,19 +2435,35 @@ $('ask-form').onsubmit=async e=>{
     }
     return
   }
+  if($('ask-suggestions-box'))$('ask-suggestions-box').hidden=true
+  const turn=document.createElement('div');turn.className='ask-turn'
+  const ub=document.createElement('div');ub.className='ask-user-bubble';ub.dir='auto';ub.textContent=q
+  turn.append(ub)
+  const bb=document.createElement('div');bb.className='ask-bot-bubble'
+  turn.append(bb)
+  box.append(turn)
+  $('ask-input').value=''
+  const FRIENDLY_LABELS={
+    supported:'Found in your memories',
+    absent:"I couldn't find that",
+    ambiguous:'Which memory did you mean?',
+    contradictory:'I found different answers',
+  }
   const r=await apiFetch('/v1/ask',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:$('ask-include-samples').checked,conversation_context:askConvContext})})
   const j=await r.json().catch(()=>({}))
   if(!r.ok){
     const er=document.createElement('p');er.className='inline-banner error';er.textContent=j.error||'Search unavailable.'
-    box.append(er);return
+    bb.append(er);return
   }
   askConvContext=j.conversation_context||null
-  if($('ask-new-conv-btn'))$('ask-new-conv-btn').hidden=!askConvContext
-  const badge=document.createElement('span');badge.className='state-badge';badge.textContent=(j.status||'absent').toUpperCase()
-  const ans=document.createElement('p');ans.style.cssText='margin:4px 0;font-size:18px;font-weight:500;line-height:1.5';ans.dir='auto';ans.textContent=j.answer||j.message||''
-  box.append(badge,ans)
+  if($('ask-new-conv-btn'))$('ask-new-conv-btn').hidden=false
+  const stKey=(j.status||'absent').toLowerCase()
+  const badge=document.createElement('span');badge.className='ask-friendly-status';badge.textContent=j.status_label||FRIENDLY_LABELS[stKey]||stKey
+  const ans=document.createElement('p');ans.style.cssText='margin:2px 0;font-size:17px;font-weight:500;line-height:1.55';ans.dir='auto';ans.textContent=j.answer||j.message||''
+  bb.append(badge,ans)
   if(j.status!=='absent'&&j.answer){
-    const ra=document.createElement('button');ra.type='button';ra.className='btn-outline';ra.style.alignSelf='flex-start'
+    const arow=document.createElement('div');arow.className='ask-actions-row'
+    const ra=document.createElement('button');ra.type='button';ra.className='btn-outline';ra.style.minHeight='40px'
     ra.textContent='Read aloud'
     ra.onclick=async()=>{
       ra.disabled=true;ra.textContent='Loading voice…'
@@ -2323,17 +2476,24 @@ $('ask-form').onsubmit=async e=>{
       }catch{announce('Assistant voice unavailable.')}
       finally{ra.disabled=false;ra.textContent='Read aloud'}
     }
-    box.append(ra)
+    const cpy=document.createElement('button');cpy.type='button';cpy.className='btn-outline';cpy.style.minHeight='40px'
+    cpy.textContent='Copy answer'
+    cpy.onclick=async()=>{
+      try{await navigator.clipboard.writeText(j.answer);cpy.textContent='Copied';setTimeout(()=>cpy.textContent='Copy answer',1500)}catch{}
+    }
+    arow.append(ra,cpy);bb.append(arow)
   }
   if(j.suggested_followup){
-    const sf=document.createElement('p');sf.className='meta-line';sf.textContent=j.suggested_followup
-    box.append(sf)
+    const sf=document.createElement('p');sf.className='meta-line';sf.style.margin='2px 0';sf.textContent=j.suggested_followup
+    bb.append(sf)
   }
-  for(const m of (j.matches||[])){
+  const allMatches=j.matches||[]
+  const renderCard=m=>{
     const card=document.createElement('div');card.className='search-hit'
+    const spk=(String(m.speaker_label||'').toLowerCase()==='myself')?'You':(m.speaker_label||'Speaker')
     const srcTag=m.source_type==='followup_answer'?' · Follow-up answer':(m.source_type==='document'?' · Scanned page':(m.source_type==='sample'?' (Sample)':''))
-    const t=document.createElement('strong');t.textContent=(m.title||'Memory')+' — '+(m.speaker_label||'Speaker')+srcTag
-    const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='17px';ex.dir='auto';ex.textContent=m.text||m.excerpt||''
+    const t=document.createElement('strong');t.textContent=(m.title||'Memory')+' — '+spk+srcTag
+    const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='16px';ex.style.lineHeight='1.5';ex.dir='auto';ex.textContent=m.text||m.excerpt||''
     card.append(t,ex)
     if(m.source_asset_id){
       const pb=document.createElement('button');pb.type='button';pb.className='btn-link'
@@ -2352,8 +2512,22 @@ $('ask-form').onsubmit=async e=>{
       ob.onclick=()=>openSample(SAMPLES.find(s=>s.id===m.memory_id)||SAMPLES[0])
       card.append(ob)
     }
-    box.append(card)
+    return card
   }
+  if(allMatches.length>0){
+    bb.append(renderCard(allMatches[0]))
+  }
+  if(allMatches.length>1){
+    const det=document.createElement('details');det.style.marginTop='4px'
+    const sum=document.createElement('summary');sum.style.cssText='cursor:pointer;font-size:14px;color:var(--muted);min-height:36px;display:flex;align-items:center'
+    sum.textContent=`More sources (${allMatches.length-1})`
+    det.append(sum)
+    const extraWrap=document.createElement('div');extraWrap.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:6px'
+    for(const m of allMatches.slice(1))extraWrap.append(renderCard(m))
+    det.append(extraWrap)
+    bb.append(det)
+  }
+  turn.scrollIntoView({behavior:'smooth',block:'end'})
 }
 
 // Scan a page (Document AI opt-in with explicit consent + editable OCR preview)
@@ -2404,8 +2578,14 @@ if($('scan-save-btn'))$('scan-save-btn').onclick=async()=>{
   setDetailFeedback('Scanned page saved privately.','ok')
 }
 
-// Ask with voice (Saaras STT with explicit consent)
-let askRec=null,askStream=null,askChunks=[]
+// Ask with voice (Saaras STT with explicit consent + optional RMS silence detection)
+let askRec=null,askStream=null,askChunks=[],askSilenceRaf=null,askAudioCtx=null
+const ASK_SILENCE_THRESHOLD=0.025,ASK_SILENCE_TIMEOUT_MS=2200
+function stopAskAudioMonitor(){
+  if(askSilenceRaf){cancelAnimationFrame(askSilenceRaf);askSilenceRaf=null}
+  if(askAudioCtx){try{askAudioCtx.close()}catch{};askAudioCtx=null}
+  if(askStream){try{askStream.getTracks().forEach(t=>t.stop())}catch{};askStream=null}
+}
 if($('ask-mic-btn')){
   $('ask-mic-btn').onclick=async()=>{
     const st=$('ask-voice-status')
@@ -2414,15 +2594,18 @@ if($('ask-mic-btn')){
     if(!confirm('Record a short question and send it to Sarvam Saaras to transcribe?'))return
     if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){st.hidden=false;st.textContent='Microphone unavailable in this browser.';return}
     try{
-      askStream=await navigator.mediaDevices.getUserMedia({audio:true})
+      // Clear stale query text before beginning a new voice question
+      $('ask-input').value=''
+      askStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
       askChunks=[]
       askRec=new MediaRecorder(askStream)
       askRec.ondataavailable=e=>{if(e.data.size)askChunks.push(e.data)}
       askRec.onstop=async()=>{
-        askStream.getTracks().forEach(t=>t.stop())
+        stopAskAudioMonitor()
         const b=new Blob(askChunks,{type:askRec.mimeType||'audio/webm'})
         st.hidden=false;st.textContent='Transcribing question…'
         $('ask-mic-btn').style.background=''
+        if(!b.size){st.textContent='No speech detected.';return}
         try{
           const r=await apiFetch('/transcribe',{method:'POST',headers:{'Content-Type':(b.type||'audio/webm').split(';')[0],'X-BolPotli':'1'},body:b})
           const j=await r.json().catch(()=>({}))
@@ -2432,10 +2615,35 @@ if($('ask-mic-btn')){
           if($('ask-input').value.trim())$('ask-form').dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))
         }catch{st.textContent='Network error transcribing question.'}
       }
+      // Amplitude-based silence detector (never stops before speech begins)
+      try{
+        const AC=window.AudioContext||window.webkitAudioContext
+        if(AC){
+          askAudioCtx=new AC()
+          const src=askAudioCtx.createMediaStreamSource(askStream)
+          const an=askAudioCtx.createAnalyser();an.fftSize=512
+          src.connect(an)
+          const buf=new Uint8Array(an.fftSize)
+          let speechSeen=false,lastLoud=performance.now()
+          const tick=()=>{
+            if(!askRec||askRec.state!=='recording')return
+            an.getByteTimeDomainData(buf)
+            let sum=0
+            for(let i=0;i<buf.length;i++){const v=(buf[i]-128)/128;sum+=v*v}
+            const rms=Math.sqrt(sum/buf.length)
+            if(rms>=ASK_SILENCE_THRESHOLD){speechSeen=true;lastLoud=performance.now()}
+            else if(speechSeen&&(performance.now()-lastLoud)>=ASK_SILENCE_TIMEOUT_MS){
+              askRec.stop();return
+            }
+            askSilenceRaf=requestAnimationFrame(tick)
+          }
+          askSilenceRaf=requestAnimationFrame(tick)
+        }
+      }catch{}
       askRec.start()
       st.hidden=false;st.textContent='Listening… tap mic again to search.'
       $('ask-mic-btn').style.background='var(--selected)'
-    }catch{st.hidden=false;st.textContent='Microphone permission denied.'}
+    }catch{stopAskAudioMonitor();st.hidden=false;st.textContent='Microphone permission denied.'}
   }
 }
 
@@ -3316,6 +3524,298 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){
 // Boot cleanly to Library Home (wait for mode & auth restoration before library fetch; zero paid calls)
 modeReadyPromise=refreshMode()
 modeReadyPromise.then(()=>loadLibrary())
+</script>
+<!-- Left-hand mobile navigation drawer -->
+<div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+<aside id="mobile-drawer" class="mobile-drawer" role="dialog" aria-modal="true" aria-label="More options">
+  <div class="drawer-head">
+    <div style="display:flex;align-items:center;gap:8px">
+      <img src="/static/brand/potlu.svg" alt="" width="28" height="28">
+      <strong style="font-size:17px">BolPotli</strong>
+    </div>
+    <button type="button" class="icon-btn" id="drawer-close-btn" aria-label="Close menu">✕</button>
+  </div>
+  <p class="meta-line" id="drawer-profile-line" style="margin:2px 12px 6px">Local device archive</p>
+  <button type="button" class="drawer-item" id="drawer-favs-btn">Favourites</button>
+  <button type="button" class="drawer-item" id="drawer-docs-btn">Scanned documents</button>
+  <button type="button" class="drawer-item" id="drawer-journal-btn">Voice Journal</button>
+  <button type="button" class="drawer-item" id="drawer-import-btn">Import audio</button>
+  <div class="overflow-sep"></div>
+  <button type="button" class="drawer-item" id="drawer-settings-btn">Settings</button>
+  <button type="button" class="drawer-item" id="drawer-help-btn">Help &amp; feedback</button>
+</aside>
+<div id="workflow-toast" class="workflow-toast" role="status" aria-live="polite" hidden></div>
+<script>
+(()=>{
+  const drawer=document.getElementById('mobile-drawer')
+  const backdrop=document.getElementById('drawer-backdrop')
+  const openBtn=document.getElementById('drawer-open-btn')
+  const closeBtn=document.getElementById('drawer-close-btn')
+  function setDrawer(open){
+    if(!drawer||!backdrop)return
+    drawer.classList.toggle('open',open)
+    backdrop.classList.toggle('open',open)
+    if(openBtn)openBtn.setAttribute('aria-expanded',open?'true':'false')
+    if(open&&closeBtn)closeBtn.focus()
+    else if(!open&&openBtn)openBtn.focus()
+  }
+  if(openBtn)openBtn.onclick=()=>setDrawer(true)
+  if(closeBtn)closeBtn.onclick=()=>setDrawer(false)
+  if(backdrop)backdrop.onclick=()=>setDrawer(false)
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawer&&drawer.classList.contains('open'))setDrawer(false)})
+  let touchX=null
+  if(drawer){
+    drawer.addEventListener('touchstart',e=>{touchX=e.touches[0].clientX},{passive:true})
+    drawer.addEventListener('touchend',e=>{if(touchX!==null&&e.changedTouches[0].clientX-touchX<-60)setDrawer(false);touchX=null},{passive:true})
+  }
+  const byId=id=>document.getElementById(id)
+  if(byId('drawer-import-btn'))byId('drawer-import-btn').onclick=()=>{setDrawer(false);const inp=byId('import-input');if(inp)inp.click();else if(byId('rec-import-btn'))byId('rec-import-btn').click()}
+  if(byId('drawer-settings-btn'))byId('drawer-settings-btn').onclick=()=>{setDrawer(false);if(byId('settings-btn'))byId('settings-btn').click()}
+  if(byId('drawer-journal-btn'))byId('drawer-journal-btn').onclick=()=>{setDrawer(false);if(byId('dnav-record'))byId('dnav-record').click()}
+  if(byId('drawer-favs-btn'))byId('drawer-favs-btn').onclick=()=>{
+    setDrawer(false)
+    if(byId('dnav-library'))byId('dnav-library').click()
+    const fc=document.querySelector('.chip[data-cat="fav"]');if(fc)fc.click()
+  }
+  if(byId('drawer-docs-btn'))byId('drawer-docs-btn').onclick=()=>{setDrawer(false);if(byId('dnav-library'))byId('dnav-library').click()}
+  // Persistent desktop/tablet grid/list layout toggle
+  const applyLayout=mode=>{
+    const pl=byId('personal-list')
+    const bl=byId('lib-layout-list'),bg=byId('lib-layout-grid')
+    const isGrid=(mode==='grid'&&window.innerWidth>=768)
+    if(pl)pl.classList.toggle('lib-grid-active',isGrid)
+    if(bl)bl.setAttribute('aria-pressed',mode==='grid'?'false':'true')
+    if(bg)bg.setAttribute('aria-pressed',mode==='grid'?'true':'false')
+    localStorage.setItem('bp_lib_layout',mode)
+  }
+  if(byId('lib-layout-list'))byId('lib-layout-list').onclick=()=>applyLayout('list')
+  if(byId('lib-layout-grid'))byId('lib-layout-grid').onclick=()=>applyLayout('grid')
+  applyLayout(localStorage.getItem('bp_lib_layout')||'list')
+  window.addEventListener('resize',()=>applyLayout(localStorage.getItem('bp_lib_layout')||'list'),{passive:true})
+
+  // Owner-scoped persistent favourites (works in local & guest modes)
+  const favKey=()=>{
+    const uid=(typeof authSession!=='undefined'&&authSession?.user?.id)?authSession.user.id:(typeof clientMode!=='undefined'&&clientMode==='guest'?'guest':'local')
+    return 'bp_favs_'+uid
+  }
+  const readFavs=()=>{try{return new Set(JSON.parse(localStorage.getItem(favKey())||'[]'))}catch{return new Set()}}
+  window.isFav=id=>readFavs().has(String(id))
+  window.toggleFav=id=>{
+    const s=readFavs(),k=String(id)
+    if(s.has(k))s.delete(k);else s.add(k)
+    localStorage.setItem(favKey(),JSON.stringify(Array.from(s)))
+  }
+
+  // Personalised Ask suggestions derived from actual authorised memories (zero paid calls)
+  window.refreshAskSuggestions=()=>{
+    const sb=byId('ask-suggestions-box');if(!sb)return
+    const mems=(typeof personalMems!=='undefined'&&Array.isArray(personalMems))?personalMems:[]
+    if(!mems.length){sb.replaceChildren();return}
+    sb.replaceChildren()
+    for(const m of mems.slice(0,3)){
+      const btn=document.createElement('button');btn.type='button';btn.className='ask-sugg-btn'
+      const sp=(String(m.speaker_label||'').toLowerCase()==='myself')?'I':(m.speaker_label||'we')
+      btn.textContent=`What did ${sp} say about ${m.title}?`
+      btn.onclick=()=>{const inp=byId('ask-input');if(inp){inp.value=m.title;const f=byId('ask-form');if(f)f.requestSubmit()}}
+      sb.append(btn)
+    }
+  }
+  if(byId('drawer-help-btn'))byId('drawer-help-btn').onclick=()=>{setDrawer(false);if(byId('settings-btn'))byId('settings-btn').click()}
+  if(byId('empty-import-btn'))byId('empty-import-btn').onclick=()=>{const inp=byId('import-input');if(inp)inp.click();else if(byId('rec-import-btn'))byId('rec-import-btn').click()}
+  if(byId('empty-scan-btn'))byId('empty-scan-btn').onclick=()=>{if(byId('dnav-record'))byId('dnav-record').click();setTimeout(()=>{const sb=byId('rec-scan-btn');if(sb)sb.click()},120)}
+
+  // Accessibility: Large text preference
+  const lt=byId('pref-large-text')
+  if(lt){
+    if(localStorage.getItem('bp_large_text')==='1'){lt.checked=true;document.documentElement.setAttribute('data-text-size','large')}
+    lt.onchange=()=>{
+      if(lt.checked){document.documentElement.setAttribute('data-text-size','large');localStorage.setItem('bp_large_text','1')}
+      else{document.documentElement.removeAttribute('data-text-size');localStorage.setItem('bp_large_text','0')}
+    }
+  }
+  // Optional subtle Web Audio chime (OFF by default, never runs while recording)
+  const snd=byId('pref-sound-effects')
+  if(snd){
+    snd.checked=(localStorage.getItem('bp_sound_fx')==='1')
+    snd.onchange=()=>localStorage.setItem('bp_sound_fx',snd.checked?'1':'0')
+  }
+  window.playBolPotliChime=(kind='ok')=>{
+    if(localStorage.getItem('bp_sound_fx')!=='1')return
+    try{
+      const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return
+      const c=new AC();const o=c.createOscillator();const g=c.createGain()
+      o.type='sine';o.frequency.value=kind==='ok'?587.33:440
+      g.gain.setValueAtTime(0.03,c.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,c.currentTime+0.18)
+      o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+0.2)
+    }catch{}
+  }
+  // Sticky mini-player synced to #detail-audio
+  const scrollEl=byId('app-scroll')
+  const mini=byId('sticky-mini-player')
+  const miniBtn=byId('mini-play-btn')
+  const miniTitle=byId('mini-title')
+  const miniTime=byId('mini-time')
+  const audioEl=byId('detail-audio')
+  if(miniBtn&&audioEl){
+    miniBtn.onclick=()=>{if(audioEl.getAttribute('src')){if(audioEl.paused)audioEl.play().catch(()=>{});else audioEl.pause()}}
+    audioEl.addEventListener('play',()=>{if(miniBtn)miniBtn.textContent='⏸'})
+    audioEl.addEventListener('pause',()=>{if(miniBtn)miniBtn.textContent='▶'})
+    audioEl.addEventListener('timeupdate',()=>{
+      if(!miniTime)return
+      const s=Math.max(0,Math.floor(audioEl.currentTime||0))
+      miniTime.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+    })
+  }
+  // Sticky mini-player synced to #detail-audio via IntersectionObserver on #detail-player-block
+  const playerBlock=byId('detail-player-block')
+  if(mini&&audioEl&&playerBlock&&'IntersectionObserver' in window){
+    const io=new IntersectionObserver(entries=>{
+      const e=entries[0]
+      const inDetail=document.body.getAttribute('data-view')==='detail'
+      const hasSrc=Boolean(audioEl.getAttribute('src'))
+      const show=inDetail&&hasSrc&&!e.isIntersecting
+      mini.hidden=!show
+      if(show&&miniTitle){const dt=byId('detail-title');if(dt)miniTitle.textContent=dt.textContent||'Recording'}
+    },{threshold:0.05})
+    io.observe(playerBlock)
+  }
+  // Owner-scoped persistent timestamp bookmarks (device-local)
+  const bmKey=()=>{
+    const uid=(typeof authSession!=='undefined'&&authSession?.user?.id)?authSession.user.id:(typeof clientMode!=='undefined'&&clientMode==='guest'?'guest':'local')
+    return 'bp_bookmarks_'+uid
+  }
+  const readAllBm=()=>{try{return JSON.parse(localStorage.getItem(bmKey())||'{}')}catch{return {}}}
+  const saveAllBm=obj=>localStorage.setItem(bmKey(),JSON.stringify(obj))
+  window.clearBookmarksForMemory=mid=>{
+    const all=readAllBm();delete all[String(mid)];saveAllBm(all)
+  }
+  window.renderBookmarks=()=>{
+    const box=byId('detail-bookmarks-box'),list=byId('bm-list')
+    if(!box||!list||typeof currentMem==='undefined'||!currentMem){if(box)box.hidden=true;return}
+    box.hidden=false
+    const all=readAllBm(),items=(all[String(currentMem.id)]||[]).slice().sort((a,b)=>a.sec-b.sec)
+    list.replaceChildren()
+    for(const bm of items){
+      const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;background:var(--paper)'
+      const seek=document.createElement('button');seek.type='button';seek.className='btn-link';seek.style.cssText='min-height:36px;text-align:left;flex:1'
+      const mm=Math.floor(bm.sec/60)+':'+String(Math.floor(bm.sec%60)).padStart(2,'0')
+      seek.textContent=mm+(bm.label?' — '+bm.label:'')
+      seek.onclick=()=>{const a=byId('detail-audio');if(a&&a.getAttribute('src')){try{a.currentTime=bm.sec;a.play().catch(()=>{})}catch{}}}
+      const del=document.createElement('button');del.type='button';del.className='btn-link';del.style.color='var(--danger)';del.textContent='Remove'
+      del.onclick=()=>{
+        const cur=readAllBm()
+        cur[String(currentMem.id)]=(cur[String(currentMem.id)]||[]).filter(x=>x.id!==bm.id)
+        saveAllBm(cur);window.renderBookmarks()
+      }
+      row.append(seek,del);list.append(row)
+    }
+  }
+  if(byId('bm-add-btn')){
+    byId('bm-add-btn').onclick=()=>{
+      if(typeof currentMem==='undefined'||!currentMem)return
+      const a=byId('detail-audio'),inp=byId('bm-label-input')
+      const sec=Math.max(0,Number(a?.currentTime||0))
+      const label=(inp?.value||'').trim().slice(0,80)
+      const all=readAllBm(),mid=String(currentMem.id)
+      all[mid]=all[mid]||[]
+      all[mid].push({id:'bm_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),sec,label})
+      saveAllBm(all)
+      if(inp)inp.value=''
+      window.renderBookmarks()
+    }
+  }
+
+  // Owner-scoped IndexedDB recording draft recovery (never auto-uploads)
+  const DRAFT_DB='bolpotli_drafts_v1',DRAFT_STORE='drafts'
+  const draftOwner=()=>(typeof authSession!=='undefined'&&authSession?.user?.id)?authSession.user.id:(typeof clientMode!=='undefined'&&clientMode==='guest'?'guest':'local')
+  const openDraftDB=()=>new Promise((res,rej)=>{
+    if(!window.indexedDB){rej(new Error('no_idb'));return}
+    const req=indexedDB.open(DRAFT_DB,1)
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(DRAFT_STORE))req.result.createObjectStore(DRAFT_STORE,{keyPath:'owner'})}
+    req.onsuccess=()=>res(req.result)
+    req.onerror=()=>rej(req.error)
+  })
+  window.saveRecordingDraft=async(draft)=>{
+    try{
+      const db=await openDraftDB()
+      const tx=db.transaction(DRAFT_STORE,'readwrite')
+      tx.objectStore(DRAFT_STORE).put({owner:draftOwner(),title:draft.title||'',speaker:draft.speaker||'',transcript:draft.transcript||'',blob:draft.blob||null,updatedAt:Date.now()})
+    }catch{}
+  }
+  window.loadRecordingDraft=async()=>{
+    try{
+      const db=await openDraftDB()
+      return await new Promise(res=>{
+        const req=db.transaction(DRAFT_STORE,'readonly').objectStore(DRAFT_STORE).get(draftOwner())
+        req.onsuccess=()=>res(req.result||null)
+        req.onerror=()=>res(null)
+      })
+    }catch{return null}
+  }
+  window.clearRecordingDraft=async()=>{
+    try{
+      const db=await openDraftDB()
+      db.transaction(DRAFT_STORE,'readwrite').objectStore(DRAFT_STORE).delete(draftOwner())
+      const b=byId('rec-draft-banner');if(b)b.hidden=true
+    }catch{}
+  }
+  window.checkRecordingDraftBanner=async()=>{
+    const d=await window.loadRecordingDraft()
+    const b=byId('rec-draft-banner')
+    if(!b)return
+    b.hidden=!d
+    if(d){
+      const rb=byId('draft-resume-btn'),dbtn=byId('draft-discard-btn')
+      if(rb)rb.onclick=()=>{
+        if(byId('rev-title'))byId('rev-title').value=d.title||''
+        if(byId('rev-speaker'))byId('rev-speaker').value=d.speaker||''
+        if(byId('rev-transcript'))byId('rev-transcript').value=d.transcript||''
+        if(d.blob&&typeof pendingBlob!=='undefined')pendingBlob=d.blob
+        if(byId('rec-capture'))byId('rec-capture').hidden=true
+        if(byId('rec-review'))byId('rec-review').hidden=false
+        b.hidden=true
+      }
+      if(dbtn)dbtn.onclick=()=>window.clearRecordingDraft()
+    }
+  }
+  window.checkRecordingDraftBanner()
+
+  // Central workflow toast + orchestrator helper
+  function showToast(msg,ms=0){
+    const t=byId('workflow-toast');if(!t)return
+    t.textContent=msg;t.hidden=false
+    if(ms>0)setTimeout(()=>{if(t.textContent===msg)t.hidden=true},ms)
+  }
+  window.runMemoryWorkflow=async(memoryId,action,opts={})=>{
+    if(!memoryId)return null
+    if(!navigator.onLine){showToast('You are offline. Your recording stays saved on this device.',3500);return null}
+    const pr=await apiFetch('/v1/memories/'+encodeURIComponent(memoryId)+'/plan',{method:'POST',headers:HDR_JSON,body:JSON.stringify({action,target_language:opts.target_language||'en-IN'})})
+    const plan=await pr.json().catch(()=>({}))
+    if(!pr.ok){showToast(plan.error||'Could not check required steps.',3500);return null}
+    if(plan.reuse_existing){showToast('Ready.',1500);return plan}
+    if(!plan.ready){showToast(plan.message||'This action is unavailable right now.',4000);return plan}
+    if(plan.requires_consent&&!opts.skipConfirm){
+      const est=typeof plan.estimated_inr==='number'?` (~₹${plan.estimated_inr.toFixed(2)} est.)`:''
+      if(!confirm(`${plan.label||'Process memory'}${est}\n\nThis sends only this item to Sarvam AI. Continue?`))return null
+    }
+    for(const st of (plan.steps||[])){
+      showToast(st.message||'Working…')
+      if(st.step==='transcribe'){
+        const r=await apiFetch('/v1/memories/'+encodeURIComponent(memoryId)+'/transcribe',{method:'POST',headers:HDR_JSON,body:JSON.stringify({consent:true})})
+        if(!r.ok){const j=await r.json().catch(()=>({}));showToast(j.error||'Transcription failed. Your recording is safe.',4000);return null}
+      }else if(st.step==='organise'){
+        const r=await apiFetch('/v1/memories/'+encodeURIComponent(memoryId)+'/organise',{method:'POST',headers:HDR_JSON,body:JSON.stringify({use_live_llm:true,consent:true})})
+        if(!r.ok){const j=await r.json().catch(()=>({}));showToast(j.error||'Organisation failed. Transcript is saved.',4000);return null}
+      }else if(st.step==='translate'){
+        const r=await apiFetch('/v1/memories/'+encodeURIComponent(memoryId)+'/translate',{method:'POST',headers:HDR_JSON,body:JSON.stringify({target_language:opts.target_language||'en-IN',consent:true})})
+        if(!r.ok){const j=await r.json().catch(()=>({}));showToast(j.error||'Translation failed. Your text is safe.',4000);return null}
+      }
+    }
+    window.playBolPotliChime('ok')
+    showToast('Ready.',2200)
+    return {ok:true,plan}
+  }
+})();
 </script>
 </body>
 </html>

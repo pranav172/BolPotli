@@ -146,7 +146,16 @@ _STOPWORDS = {
     "a", "an", "the", "is", "are", "was", "were", "in", "on", "at", "to", "of",
     "for", "and", "or", "what", "when", "where", "how", "who", "did", "does",
     "do", "my", "me", "into", "about", "with", "from", "this", "that", "it",
+    "should", "would", "could", "can", "will", "shall", "please", "tell",
+    "say", "said", "add", "put", "use", "make", "give", "need", "want", "much",
+    "many", "more", "some", "any", "there", "here", "then", "also", "just",
+    "goes", "go", "going", "got", "been", "being", "have", "has", "had",
+    "daalo", "dalo", "dalna", "daalna", "dalni", "daalni", "dalne", "daalne",
+    "batao", "karna", "karni", "karo", "kaha", "bola", "boli", "mein", "ne",
+    "kitna", "kitni", "kitne", "kab", "kaise", "kahan", "kaun", "kya",
     "की", "के", "का", "को", "में", "से", "है", "हैं", "था", "थी", "थे", "पर",
+    "कब", "कितना", "कितनी", "कितने", "कैसे", "कहाँ", "कौन", "क्या", "ने",
+    "और", "डालना", "डालनी", "डालने", "डालो", "बताओ", "कहा", "बोला",
 }
 
 
@@ -204,7 +213,7 @@ def hybrid_rank_segments(
             "semantic_score": round(sem_score, 4),
         }
         scored.append(entry)
-    scored.sort(key=lambda x: (-x["score"], str(x.get("memory_id") or "")))
+    scored.sort(key=lambda x: (-x["score"], -len(str(x.get("text") or "")), str(x.get("title") or "").lower(), str(x.get("memory_id") or "")))
     return scored[:max(1, top_k)]
 
 
@@ -238,6 +247,254 @@ _ENTITY_GROUPS: dict[str, tuple[str, ...]] = {
     "butter": ("butter", "makkhan", "मक्खन"),
     "lemon": ("lemon", "nimbu", "नींबू"),
     "honey": ("honey", "shahad", "शहद"),
+    "coffee": ("coffee", "कॉफी", "कॉफ़ी"),
+}
+
+_RECIPE_NAMES: tuple[str, ...] = (
+    "chai", "tea", "coffee", "kheer", "halwa", "lassi", "aloo", "chokha",
+    "dal", "sabji", "sabzi", "khichdi", "roti", "paratha", "pulao", "biryani",
+    "upma", "poha", "maggi", "pasta", "cake", "pizza",
+)
+
+_TIMING_CUES: tuple[str, ...] = (
+    "before", "after", "when", "first", "then", "next", "last", "finally",
+    "end", "start", "begin", "boil", "boiling", "simmer", "hot", "warm",
+    "minute", "minutes", "min", "mins", "second", "seconds", "hour", "hours",
+    "until", "while", "once", "pehle", "pahle", "phir", "baad", "bad", "ant",
+    "aakhir", "shuru", "garam", "ubal", "pak", "jab", "tak",
+    "पहले", "फिर", "बाद", "अंत", "आखिर", "शुरू", "गर्म", "गरम", "उबल", "उबाल",
+    "जब", "तक", "मिनट", "घंटे", "तब", "तुरंत",
+)
+
+_QTY_CUES: tuple[str, ...] = (
+    "cup", "cups", "spoon", "spoons", "tsp", "tbsp", "tablespoon", "tablespoons",
+    "teaspoon", "teaspoons", "pinch", "little", "few", "half", "quarter", "some",
+    "gm", "gram", "grams", "kg", "ml", "litre", "liter", "piece", "pieces",
+    "katori", "chammach", "thoda", "thodi", "aadha", "adha", "chutki", "ek", "do",
+    "teen", "char", "paanch", "panch", "six", "one", "two", "three", "four", "five",
+    "कप", "चम्मच", "थोड़ा", "थोड़ी", "आधा", "चुटकी", "कटोरी", "ग्राम", "टुकड़ा",
+    "एक", "दो", "तीन", "चार", "पांच", "पाँच", "छह", "दस",
+)
+
+_PERSON_CUES: tuple[str, ...] = (
+    "who", "taught", "from whom", "kaun", "kisne", "किसने", "कौन", "सिखाया", "सिखाई",
+)
+
+_SPEAKER_TERMS: tuple[str, ...] = (
+    "maa", "mom", "mother", "papa", "dad", "father", "dadi", "nani", "bua",
+    "masi", "chachi", "mausi", "didi", "bhai", "myself", "माँ", "मां", "पापा", "दादी", "नानी",
+)
+
+
+def natural_speaker_name(speaker_label: str | None) -> str:
+    s = (speaker_label or "").strip()
+    if not s or s.lower() in ("myself", "self", "me", "i"):
+        return "You"
+    return s
+
+
+def parse_query_intent(query: str) -> dict[str, Any]:
+    """Extract structured query intent across English, Hindi, and Hinglish."""
+    raw = (query or "").strip()
+    low = raw.lower()
+    entities = _match_entities(raw)
+    recipes = [r for r in _RECIPE_NAMES if re.search(rf"\b{re.escape(r)}\b", low)]
+    # Remove broad dish names ('tea', 'coffee', or 'potato' when asking about 'aloo chokha')
+    # whenever the user asks about a specific ingredient
+    dish_ents = {"tea", "coffee"}
+    if "aloo" in recipes or "chokha" in recipes:
+        dish_ents.add("potato")
+    ingredients = [e for e in entities if e not in dish_ents]
+    if not ingredients and entities:
+        ingredients = list(entities)
+
+    # Detect intent
+    if any(k in low for k in ("when ", "when?", "kab ", "kab?", "at what step", "order ", "before ", "after ", "कब")):
+        intent = "timing"
+    elif any(k in low for k in ("how much", "how many", "quantity", "amount", "kitna", "kitni", "kitne", "कितना", "कितनी", "कितने")):
+        intent = "quantity"
+    elif any(k in low for k in _PERSON_CUES):
+        intent = "person"
+    elif any(k in low for k in ("how to", "how do", "steps", "recipe", "kaise", "कैसे", "विधि")):
+        intent = "instruction"
+    else:
+        intent = "general"
+
+    speakers = [sp for sp in _SPEAKER_TERMS if sp in low]
+    is_incomplete_followup = (
+        not recipes
+        and not speakers
+        and low.startswith(("and ", "what about ", "how about ", "और ", "इसमें "))
+    )
+    return {
+        "raw": raw,
+        "entities": ingredients,
+        "all_entities": entities,
+        "intent": intent,
+        "recipes": recipes,
+        "speakers": speakers,
+        "is_incomplete_followup": is_incomplete_followup,
+    }
+
+
+def _segment_has_entity(seg: dict[str, Any], entity: str) -> bool:
+    terms = _ENTITY_GROUPS.get(entity, (entity,))
+    hay = (str(seg.get("text") or "") + " " + str(seg.get("aliases") or "")).lower()
+    return any(t in hay for t in terms)
+
+
+def _segment_has_timing_cue(seg: dict[str, Any]) -> bool:
+    txt = str(seg.get("text") or "").lower()
+    return any(cue in txt for cue in _TIMING_CUES)
+
+
+def _segment_has_quantity_cue(seg: dict[str, Any], entities: list[str] | None = None) -> bool:
+    txt = str(seg.get("text") or "").lower()
+    if not entities:
+        if re.search(r"\d+(?:\.\d+)?", txt):
+            return True
+        return any(cue in txt for cue in _QTY_CUES)
+    # When specific ingredient(s) are queried, check the local window around each mention
+    # so "4 cups of milk and add cardamom at the end" does NOT count as a cardamom quantity!
+    for ent in entities:
+        for term in _ENTITY_GROUPS.get(ent, (ent,)):
+            idx = txt.find(term)
+            if idx == -1:
+                continue
+            win = txt[max(0, idx - 26): min(len(txt), idx + len(term) + 26)]
+            if re.search(r"\d+(?:\.\d+)?", win) or any(cue in win for cue in _QTY_CUES):
+                return True
+    # Follow-up answer segments with bare numeric quantities (e.g. "2 spoons.")
+    if seg.get("source_type") == "followup_answer":
+        if re.search(r"\d+(?:\.\d+)?", txt) or any(cue in txt for cue in _QTY_CUES):
+            return True
+    return False
+
+
+def check_evidence_eligibility(
+    intent_info: dict[str, Any],
+    candidates: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Separate retrieval from answer eligibility.
+
+    Returns:
+      eligible: list[dict] — candidates that genuinely answer the query
+      entity_only_matches: list[dict] — matched entity but missing requested intent (e.g. timing/quantity)
+      abstention_message: str | None — honest, natural message when not eligible
+      status_override: "absent" | None
+    """
+    entities = intent_info.get("entities") or []
+    intent = intent_info.get("intent") or "general"
+    recipes = intent_info.get("recipes") or []
+
+    # Step 1: Recipe context filter (if user explicitly named a recipe like 'coffee' or 'chai')
+    # Treat English/Hindi/Hinglish equivalents for tea/chai identically.
+    pool = candidates
+    if recipes:
+        recipe_terms: set[str] = set()
+        for r in recipes:
+            if r in ("tea", "chai"):
+                recipe_terms.update(("tea", "chai", "चाय"))
+            else:
+                recipe_terms.add(r)
+        filtered = []
+        for c in candidates:
+            hay = (str(c.get("title") or "") + " " + str(c.get("text") or "")).lower()
+            if any(rt in hay for rt in recipe_terms):
+                filtered.append(c)
+        pool = filtered
+
+    # Step 2: Ingredient/entity gate (MUST match ALL queried ingredient entities)
+    if entities:
+        entity_matches = [
+            c for c in pool if all(_segment_has_entity(c, ent) for ent in entities)
+        ]
+    else:
+        entity_matches = list(pool)
+
+    if not entity_matches:
+        if entities:
+            ent_label = entities[0].replace("_", " ")
+            if intent == "timing":
+                msg = f"I couldn't find when to add {ent_label} in your saved memories."
+            elif intent == "quantity":
+                msg = f"I couldn't find how much {ent_label} to use in your saved memories."
+            else:
+                msg = f"I couldn't find {ent_label} in your saved memories."
+        else:
+            msg = "I couldn't find that in your saved memories."
+        return {
+            "eligible": [],
+            "entity_only_matches": [],
+            "abstention_message": msg,
+            "status_override": "absent",
+        }
+
+    # Step 3: Intent gate (quantity-only evidence must NOT answer a timing question!)
+    eligible: list[dict[str, Any]] = []
+    for c in entity_matches:
+        if intent == "timing":
+            if _segment_has_timing_cue(c):
+                eligible.append(c)
+        elif intent == "quantity":
+            if _segment_has_quantity_cue(c, entities):
+                eligible.append(c)
+        else:
+            eligible.append(c)
+
+    if not eligible:
+        ent_label = entities[0].replace("_", " ") if entities else "that"
+        if intent == "timing":
+            msg = f"I found {ent_label} in your memories, but the recording doesn't mention when to add it."
+        elif intent == "quantity":
+            msg = f"I found {ent_label} in your memories, but the recording doesn't mention how much to use."
+        else:
+            msg = f"I couldn't find enough detail about {ent_label} in your saved memories."
+        return {
+            "eligible": [],
+            "entity_only_matches": entity_matches,
+            "abstention_message": msg,
+            "status_override": "absent",
+        }
+
+    return {
+        "eligible": eligible,
+        "entity_only_matches": entity_matches,
+        "abstention_message": None,
+        "status_override": None,
+    }
+
+
+def deduplicate_evidence(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deduplicate repeated evidence using asset/answer/segment identity without merging distinct recordings."""
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for m in matches:
+        src_type = str(m.get("source_type") or "original")
+        asset_id = str(m.get("source_asset_id") or "")
+        ans_mem_id = str(m.get("answer_memory_id") or "")
+        mem_id = str(m.get("memory_id") or "")
+        seg_id = str(m.get("segment_id") or "")
+        rev = str(m.get("transcript_revision") or "1")
+        if ans_mem_id:
+            key = f"fu_ans:{ans_mem_id}"
+        elif asset_id and seg_id:
+            key = f"asset:{asset_id}:{seg_id}"
+        else:
+            txt_sig = hashlib.sha256(str(m.get("text") or "").strip().lower().encode("utf-8")).hexdigest()[:16]
+            key = f"mem:{mem_id}:{rev}:{src_type}:{txt_sig}"
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(m)
+    return out
+
+
+_FRIENDLY_STATUS_LABELS: dict[str, str] = {
+    "supported": "Found in your memories",
+    "absent": "I couldn't find that",
+    "ambiguous": "Which memory did you mean?",
+    "contradictory": "I found different answers",
 }
 
 _UNIT_MAP: dict[str, str] = {

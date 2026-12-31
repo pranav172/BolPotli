@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Potlu resting offline">
+<path fill="#8E4E3B" d="M40 36 28 16Q25 7 36 10L48 14Q61 18 75 13L91 8Q102 6 98 16L86 36Z"/>
+<path fill="#B36E55" d="M48 14Q61 18 75 13L68 35H58Z"/>
+<path fill="#9C5A44" d="M43 34C29 41 9 68 9 89C9 112 31 121 64 121S119 112 119 89C119 68 99 41 85 34Z"/>
+<path fill="none" stroke="#D9A863" stroke-width="8" stroke-linecap="round" d="M39 34Q63 40 89 34"/>
+<g stroke="#FAF5EA" stroke-linecap="round" stroke-width="6" fill="none"><path d="M38 78Q48 84 58 78"/><path d="M70 78Q80 84 90 78"/><path d="M54 98Q64 102 74 98"/></g>
+</svg>

@@ -83,7 +83,7 @@ class TestBolPotliBrowserE2E(unittest.TestCase):
             self.assertEqual(page.locator("body").get_attribute("data-view"), "library")
             self.assertIn("Your memories", page.locator("#lib-heading").inner_text())
             self.assertTrue(page.locator("#personal-empty").is_visible())
-            self.assertIn("Whose voice would you like to keep?", page.locator("#personal-empty").inner_text())
+            self.assertIn("Every family has a story worth keeping.", page.locator("#personal-empty").inner_text())
             self.assertTrue(page.locator("#empty-record-btn").is_visible())
             self.assertTrue(page.locator("#empty-examples-btn").is_visible())
 
@@ -111,13 +111,14 @@ class TestBolPotliBrowserE2E(unittest.TestCase):
             self.assertFalse(page.locator("#ask-include-samples").is_checked())
             page.fill("#ask-input", "chilli")
             page.click('#ask-form button[type="submit"]')
-            page.wait_for_selector("#ask-results .state-badge")
-            self.assertIn("ABSENT", page.locator("#ask-results").inner_text())
+            page.wait_for_selector("#ask-results .ask-friendly-status")
+            self.assertIn("I couldn't find that", page.locator("#ask-results").inner_text())
 
             page.check("#ask-include-samples")
+            page.fill("#ask-input", "chilli")
             page.click('#ask-form button[type="submit"]')
-            page.wait_for_timeout(150)
-            self.assertIn("SUPPORTED", page.locator("#ask-results").inner_text())
+            page.wait_for_timeout(200)
+            self.assertIn("Found in your memories", page.locator("#ask-results").inner_text())
 
             # 5. Settings > Usage shows estimated status & zero live calls
             page.click("#settings-btn")
