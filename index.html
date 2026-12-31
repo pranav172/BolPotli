@@ -595,14 +595,23 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
 :root[data-text-size="large"] body{font-size:18px}
 /* Desktop empty library collapse: single centered column, no placeholder pane, no empty filters */
 body[data-view="library"][data-lib-empty="true"] .desktop-workspace-hint{display:none!important}
-body[data-view="library"][data-lib-empty="true"] .desktop-workspace{display:block!important}
-body[data-view="library"][data-lib-empty="true"] #view-library{max-width:680px;margin:0 auto;text-align:center}
-body[data-view="library"][data-lib-empty="true"] #lib-search-input,
-body[data-view="library"][data-lib-empty="true"] .search-wrap,
-body[data-view="library"][data-lib-empty="true"] .filter-chips,
-body[data-view="library"][data-lib-empty="true"] #speaker-shortcuts{display:none!important}
-/* Desktop list/grid toggle */
-.lib-grid-active{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+body[data-view="library"][data-lib-empty="true"] .library-split{display:block!important;grid-template-columns:1fr!important}
+body[data-view="library"][data-lib-empty="true"] #view-library{max-width:680px!important;margin:0 auto!important;padding-top:clamp(24px,6vh,72px)!important}
+body[data-view="library"][data-lib-empty="true"] #view-library .empty-state{text-align:center;align-items:center}
+body[data-view="library"][data-lib-empty="true"] #view-library .empty-actions{justify-content:center}
+body[data-view="library"][data-lib-empty="true"] #lib-search,
+body[data-view="library"][data-lib-empty="true"] .chip-row,
+body[data-view="library"][data-lib-empty="true"] #speaker-chips,
+body[data-view="library"][data-lib-empty="true"] #lib-view-toggle{display:none!important}
+/* Desktop/tablet list/grid toggle */
+.lib-view-toggle{display:none;align-items:center;gap:4px}
+@media(min-width:768px){.lib-view-toggle{display:inline-flex}}
+.lib-view-btn{min-height:36px;padding:0 10px;border:1px solid var(--divider);border-radius:8px;background:var(--surface);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer}
+.lib-view-btn[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.lib-grid-active{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.fav-btn{min-width:36px;min-height:36px;border:none;border-radius:999px;background:transparent;color:var(--muted);font-size:18px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.fav-btn[aria-pressed="true"]{color:var(--accent)}
+.fav-btn:hover{background:var(--secondary)}
 /* Workflow progress toast */
 .workflow-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:500;z-index:95;box-shadow:0 8px 24px rgba(0,0,0,0.22);display:flex;align-items:center;gap:10px;max-width:92vw}
 .workflow-toast[hidden]{display:none}
@@ -675,9 +684,15 @@ body[data-view="library"][data-lib-empty="true"] #speaker-shortcuts{display:none
     <!-- DESTINATION 1: LIBRARY HOME (desktop master-detail shell) -->
     <div class="library-split">
     <section id="view-library" class="page-wrap" aria-labelledby="lib-heading">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
-        <h1 id="lib-heading" class="page-title">Your memories</h1>
-        <span id="lib-count" class="meta-line"></span>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+          <h1 id="lib-heading" class="page-title">Your memories</h1>
+          <span id="lib-count" class="meta-line"></span>
+        </div>
+        <div id="lib-view-toggle" class="lib-view-toggle" role="group" aria-label="Library layout">
+          <button type="button" class="lib-view-btn" id="lib-layout-list" aria-pressed="true">List</button>
+          <button type="button" class="lib-view-btn" id="lib-layout-grid" aria-pressed="false">Grid</button>
+        </div>
       </div>
 
       <label for="lib-search" class="sr-only">Search your memories</label>
@@ -690,6 +705,7 @@ body[data-view="library"][data-lib-empty="true"] #speaker-shortcuts{display:none
         <button type="button" class="chip" data-cat="recipe" aria-pressed="false">Recipes</button>
         <button type="button" class="chip" data-cat="story" aria-pressed="false">Stories</button>
         <button type="button" class="chip" data-cat="skill" aria-pressed="false">Skills</button>
+        <button type="button" class="chip" data-cat="fav" aria-pressed="false">Favourites</button>
       </div>
 
       <div id="personal-empty" class="empty-state" hidden>
@@ -1457,6 +1473,8 @@ function showView(name){
     if(match)$(id).setAttribute('aria-current','page')
     else $(id).removeAttribute('aria-current')
   }
+  if(name==='ask'&&window.refreshAskSuggestions)window.refreshAskSuggestions()
+  if(name!=='ask'&&typeof askRec!=='undefined'&&askRec&&askRec.state==='recording'){try{askRec.stop()}catch{}}
   $('app-scroll').scrollTop=0
   const heading=document.querySelector('#view-'+name+' h1')
   if(heading){
@@ -1603,7 +1621,8 @@ function renderLibrary(){
   renderSpeakerChips()
   const q=libFilter.trim().toLowerCase()
   const filtered=personalMems.filter(m=>{
-    if(activeCat!=='all'&&m.kind!==activeCat)return false
+    if(activeCat==='fav'&&!window.isFav(m.id))return false
+    if(activeCat!=='all'&&activeCat!=='fav'&&m.kind!==activeCat)return false
     if(activeSpeaker&&(m.speaker_label||'').trim()!==activeSpeaker)return false
     if(q&&!(m.title+' '+(m.speaker_label||'')+' '+(m.transcript_preview||'')).toLowerCase().includes(q))return false
     return true
@@ -1637,7 +1656,13 @@ function renderLibrary(){
     const s=document.createElement('span');s.className='mem-sub';s.textContent=[m.speaker_label,kindLbl,lang].filter(Boolean).join(' · ')
     info.append(t,s)
     const dur=document.createElement('span');dur.className='mem-dur';dur.textContent=m.has_audio?(m.duration_ms?fmtMs(m.duration_ms):'Audio'):'Text'
-    row.append(info,dur);pList.append(row)
+    const fb=document.createElement('button');fb.type='button';fb.className='fav-btn'
+    const favOn=window.isFav?window.isFav(m.id):false
+    fb.setAttribute('aria-pressed',favOn?'true':'false')
+    fb.setAttribute('aria-label',(favOn?'Remove from':'Add to')+' favourites')
+    fb.textContent=favOn?'♥':'♡'
+    fb.onclick=ev=>{ev.stopPropagation();if(window.toggleFav){window.toggleFav(m.id);renderLibrary()}}
+    row.append(info,dur,fb);pList.append(row)
   })
   if(!filtered.length&&personalMems.length>0){
     const nm=document.createElement('p');nm.className='meta-line';nm.style.padding='16px 0'
@@ -3456,6 +3481,7 @@ modeReadyPromise.then(()=>loadLibrary())
     <button type="button" class="icon-btn" id="drawer-close-btn" aria-label="Close menu">✕</button>
   </div>
   <p class="meta-line" id="drawer-profile-line" style="margin:2px 12px 6px">Local device archive</p>
+  <button type="button" class="drawer-item" id="drawer-favs-btn">Favourites</button>
   <button type="button" class="drawer-item" id="drawer-docs-btn">Scanned documents</button>
   <button type="button" class="drawer-item" id="drawer-journal-btn">Voice Journal</button>
   <button type="button" class="drawer-item" id="drawer-import-btn">Import audio</button>
@@ -3491,7 +3517,54 @@ modeReadyPromise.then(()=>loadLibrary())
   if(byId('drawer-import-btn'))byId('drawer-import-btn').onclick=()=>{setDrawer(false);const inp=byId('import-input');if(inp)inp.click();else if(byId('rec-import-btn'))byId('rec-import-btn').click()}
   if(byId('drawer-settings-btn'))byId('drawer-settings-btn').onclick=()=>{setDrawer(false);if(byId('settings-btn'))byId('settings-btn').click()}
   if(byId('drawer-journal-btn'))byId('drawer-journal-btn').onclick=()=>{setDrawer(false);if(byId('dnav-record'))byId('dnav-record').click()}
+  if(byId('drawer-favs-btn'))byId('drawer-favs-btn').onclick=()=>{
+    setDrawer(false)
+    if(byId('dnav-library'))byId('dnav-library').click()
+    const fc=document.querySelector('.chip[data-cat="fav"]');if(fc)fc.click()
+  }
   if(byId('drawer-docs-btn'))byId('drawer-docs-btn').onclick=()=>{setDrawer(false);if(byId('dnav-library'))byId('dnav-library').click()}
+  // Persistent desktop/tablet grid/list layout toggle
+  const applyLayout=mode=>{
+    const pl=byId('personal-list')
+    const bl=byId('lib-layout-list'),bg=byId('lib-layout-grid')
+    const isGrid=(mode==='grid'&&window.innerWidth>=768)
+    if(pl)pl.classList.toggle('lib-grid-active',isGrid)
+    if(bl)bl.setAttribute('aria-pressed',mode==='grid'?'false':'true')
+    if(bg)bg.setAttribute('aria-pressed',mode==='grid'?'true':'false')
+    localStorage.setItem('bp_lib_layout',mode)
+  }
+  if(byId('lib-layout-list'))byId('lib-layout-list').onclick=()=>applyLayout('list')
+  if(byId('lib-layout-grid'))byId('lib-layout-grid').onclick=()=>applyLayout('grid')
+  applyLayout(localStorage.getItem('bp_lib_layout')||'list')
+  window.addEventListener('resize',()=>applyLayout(localStorage.getItem('bp_lib_layout')||'list'),{passive:true})
+
+  // Owner-scoped persistent favourites (works in local & guest modes)
+  const favKey=()=>{
+    const uid=(typeof authSession!=='undefined'&&authSession?.user?.id)?authSession.user.id:(typeof clientMode!=='undefined'&&clientMode==='guest'?'guest':'local')
+    return 'bp_favs_'+uid
+  }
+  const readFavs=()=>{try{return new Set(JSON.parse(localStorage.getItem(favKey())||'[]'))}catch{return new Set()}}
+  window.isFav=id=>readFavs().has(String(id))
+  window.toggleFav=id=>{
+    const s=readFavs(),k=String(id)
+    if(s.has(k))s.delete(k);else s.add(k)
+    localStorage.setItem(favKey(),JSON.stringify(Array.from(s)))
+  }
+
+  // Personalised Ask suggestions derived from actual authorised memories (zero paid calls)
+  window.refreshAskSuggestions=()=>{
+    const sb=byId('ask-suggestions-box');if(!sb)return
+    const mems=(typeof personalMems!=='undefined'&&Array.isArray(personalMems))?personalMems:[]
+    if(!mems.length){sb.replaceChildren();return}
+    sb.replaceChildren()
+    for(const m of mems.slice(0,3)){
+      const btn=document.createElement('button');btn.type='button';btn.className='ask-sugg-btn'
+      const sp=(String(m.speaker_label||'').toLowerCase()==='myself')?'I':(m.speaker_label||'we')
+      btn.textContent=`What did ${sp} say about ${m.title}?`
+      btn.onclick=()=>{const inp=byId('ask-input');if(inp){inp.value=m.title;const f=byId('ask-form');if(f)f.requestSubmit()}}
+      sb.append(btn)
+    }
+  }
   if(byId('drawer-help-btn'))byId('drawer-help-btn').onclick=()=>{setDrawer(false);if(byId('settings-btn'))byId('settings-btn').click()}
   if(byId('empty-import-btn'))byId('empty-import-btn').onclick=()=>{const inp=byId('import-input');if(inp)inp.click();else if(byId('rec-import-btn'))byId('rec-import-btn').click()}
   if(byId('empty-scan-btn'))byId('empty-scan-btn').onclick=()=>{if(byId('dnav-record'))byId('dnav-record').click();setTimeout(()=>{const sb=byId('rec-scan-btn');if(sb)sb.click()},120)}
