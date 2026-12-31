@@ -698,10 +698,15 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
           <button type="button" class="btn-outline btn-danger" id="rec-discard-btn">Discard</button>
         </div>
 
-        <div id="rec-import-wrap" style="display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:8px">
-          <button type="button" class="btn-outline" id="rec-import-btn">Import audio</button>
-          <span class="meta-line">WAV, MP3, WebM, Ogg, AAC or M4A · max 30s / 6 MiB</span>
+        <div id="rec-import-wrap" style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:8px">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+            <button type="button" class="btn-outline" id="rec-import-btn">Import audio</button>
+            <button type="button" class="btn-outline" id="rec-scan-btn">Scan a page</button>
+          </div>
+          <span class="meta-line">Audio: WAV, MP3, WebM, Ogg, AAC, M4A · Pages: PDF, JPEG, PNG</span>
           <input type="file" id="import-input" accept="audio/*" hidden>
+          <input type="file" id="scan-input" accept="image/jpeg,image/png,application/pdf" capture="environment" hidden>
+          <p id="scan-status" class="meta-line" hidden></p>
         </div>
       </div>
 
@@ -750,6 +755,7 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
                   <option value="recipe">Recipe</option>
                   <option value="story">Story</option>
                   <option value="skill">Skill</option>
+                  <option value="document">Scanned page</option>
                   <option value="message">Message</option>
                   <option value="plain" selected>Plain note</option>
                 </select>
@@ -766,10 +772,38 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
             <div style="display:flex;gap:12px;flex-wrap:wrap">
               <button type="button" class="btn-primary" id="rev-save-btn">Save memory</button>
               <button type="button" class="btn-outline" id="rev-transcribe-btn" disabled>Transcribe with Saaras</button>
+              <button type="button" class="btn-outline" id="rev-dictate-btn" hidden>Clean with Dictate</button>
               <button type="button" class="btn-outline" id="rev-download-btn">Download original</button>
               <button type="button" class="btn-outline" id="rev-cancel-btn">Discard</button>
             </div>
+            <div id="rev-dictate-toggle" hidden style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="meta-line">View:</span>
+              <button type="button" class="seg-btn" id="rev-view-orig" aria-pressed="true">Original</button>
+              <button type="button" class="seg-btn" id="rev-view-clean" aria-pressed="false">Cleaned (AI)</button>
+            </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Editable OCR Preview for Document AI -->
+      <div id="scan-preview-panel" hidden style="display:flex;flex-direction:column;gap:14px">
+        <h2 style="margin:0;font-family:var(--font-serif);font-weight:400;font-size:1.45rem">Review scanned page</h2>
+        <p class="meta-line" id="scan-preview-note">Edit any OCR errors below before saving. Original document remains private.</p>
+        <div class="field-group">
+          <label for="scan-title" class="field-label">Title</label>
+          <input type="text" id="scan-title" class="text-input" placeholder="e.g. Nani's pickle page">
+        </div>
+        <div class="field-group">
+          <label for="scan-speaker" class="field-label">Author / speaker</label>
+          <input type="text" id="scan-speaker" class="text-input" placeholder="e.g. Nani">
+        </div>
+        <div class="field-group">
+          <label for="scan-text" class="field-label">Extracted text (editable)</label>
+          <textarea id="scan-text" class="text-input" dir="auto" style="min-height:140px"></textarea>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button type="button" class="btn-primary" id="scan-save-btn">Save page</button>
+          <button type="button" class="btn-outline" id="scan-cancel-btn">Cancel</button>
         </div>
       </div>
     </section>
@@ -781,13 +815,22 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
 
       <form id="ask-form" style="display:flex;flex-direction:column;gap:12px">
         <label for="ask-input" class="sr-only">Ask a question</label>
-        <input type="search" id="ask-input" class="search-input" placeholder="Ask about your memories…">
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="search" id="ask-input" class="search-input" placeholder="Ask about your memories…" style="flex:1;min-width:0">
+          <button type="button" class="btn-outline" id="ask-mic-btn" aria-label="Ask with voice" style="min-width:52px;min-height:52px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+          </button>
+        </div>
+        <p id="ask-voice-status" class="meta-line" hidden></p>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <label class="check-line" style="min-height:44px">
             <input type="checkbox" id="ask-include-samples">
             <span>Include examples</span>
           </label>
-          <button type="submit" class="btn-dark">Search</button>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button type="button" id="ask-new-conv-btn" class="btn-outline" hidden>New conversation</button>
+            <button type="submit" class="btn-dark">Search</button>
+          </div>
         </div>
       </form>
 
@@ -2217,6 +2260,17 @@ if($('detail-ask-form')){
 }
 
 // Ask (grounded multilingual search, excludes samples by default; local IndexedDB search in guest mode)
+let askConvContext=null
+if($('ask-new-conv-btn')){
+  $('ask-new-conv-btn').onclick=()=>{
+    askConvContext=null
+    $('ask-new-conv-btn').hidden=true
+    $('ask-input').value=''
+    $('ask-results').replaceChildren()
+    $('ask-input').focus()
+    announce('Started a new conversation.')
+  }
+}
 $('ask-form').onsubmit=async e=>{
   e.preventDefault()
   const q=$('ask-input').value.trim();if(!q)return
@@ -2244,21 +2298,171 @@ $('ask-form').onsubmit=async e=>{
     }
     return
   }
-  const r=await apiFetch('/v1/search',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:$('ask-include-samples').checked})})
-  const j=await r.json()
+  const r=await apiFetch('/v1/ask',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:$('ask-include-samples').checked,conversation_context:askConvContext})})
+  const j=await r.json().catch(()=>({}))
+  if(!r.ok){
+    const er=document.createElement('p');er.className='inline-banner error';er.textContent=j.error||'Search unavailable.'
+    box.append(er);return
+  }
+  askConvContext=j.conversation_context||null
+  if($('ask-new-conv-btn'))$('ask-new-conv-btn').hidden=!askConvContext
   const badge=document.createElement('span');badge.className='state-badge';badge.textContent=(j.status||'absent').toUpperCase()
-  const msg=document.createElement('p');msg.className='meta-line';msg.textContent=j.message||''
-  box.append(badge,msg)
+  const ans=document.createElement('p');ans.style.cssText='margin:4px 0;font-size:18px;font-weight:500;line-height:1.5';ans.dir='auto';ans.textContent=j.answer||j.message||''
+  box.append(badge,ans)
+  if(j.status!=='absent'&&j.answer){
+    const ra=document.createElement('button');ra.type='button';ra.className='btn-outline';ra.style.alignSelf='flex-start'
+    ra.textContent='Read aloud'
+    ra.onclick=async()=>{
+      ra.disabled=true;ra.textContent='Loading voice…'
+      try{
+        const sr=await apiFetch('/v1/assistant/speak',{method:'POST',headers:HDR_JSON,body:JSON.stringify({text:j.answer,language:'hi-IN'})})
+        const sj=await sr.json().catch(()=>({}))
+        if(sr.ok&&sj.audio_base64){
+          const aa=$('assistant-audio');aa.src='data:'+(sj.mime_type||'audio/wav')+';base64,'+sj.audio_base64;await aa.play()
+        }else{announce(sj.error||'Assistant voice unavailable.')}
+      }catch{announce('Assistant voice unavailable.')}
+      finally{ra.disabled=false;ra.textContent='Read aloud'}
+    }
+    box.append(ra)
+  }
+  if(j.suggested_followup){
+    const sf=document.createElement('p');sf.className='meta-line';sf.textContent=j.suggested_followup
+    box.append(sf)
+  }
   for(const m of (j.matches||[])){
     const card=document.createElement('div');card.className='search-hit'
-    const t=document.createElement('strong');t.textContent=m.title+' — '+m.speaker_label+(m.is_sample?' (Sample)':'')
-    const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='17px';ex.dir='auto';ex.textContent=m.excerpt
-    const pb=document.createElement('button');pb.type='button';pb.className='btn-link'
-    pb.textContent=m.window?.available?('Play from '+fmtMs(m.window.start_ms)):'Open memory'
-    pb.onclick=()=>{if(m.is_sample)openSample(SAMPLES.find(s=>s.id===m.memory_id)||SAMPLES[0]);else openPersonal(m.memory_id,true)}
-    card.append(t,ex,pb);box.append(card)
+    const srcTag=m.source_type==='followup_answer'?' · Follow-up answer':(m.source_type==='document'?' · Scanned page':(m.source_type==='sample'?' (Sample)':''))
+    const t=document.createElement('strong');t.textContent=(m.title||'Memory')+' — '+(m.speaker_label||'Speaker')+srcTag
+    const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='17px';ex.dir='auto';ex.textContent=m.text||m.excerpt||''
+    card.append(t,ex)
+    if(m.source_asset_id){
+      const pb=document.createElement('button');pb.type='button';pb.className='btn-link'
+      const tsLbl=(typeof m.start_ms==='number'&&m.start_ms>0)?(' from '+fmtMs(m.start_ms)):''
+      pb.textContent='Play original voice'+tsLbl
+      pb.onclick=async()=>{
+        const url=await loadAuthenticatedAudio('/v1/assets/'+encodeURIComponent(m.source_asset_id)+'/play')
+        if(!url)return
+        const fa=$('followup-answer-audio');fa.src=url
+        if(typeof m.start_ms==='number'&&m.start_ms>0){try{fa.currentTime=m.start_ms/1000}catch{}}
+        await fa.play().catch(()=>{})
+      }
+      card.append(pb)
+    }else if(m.source_type==='sample'){
+      const ob=document.createElement('button');ob.type='button';ob.className='btn-link';ob.textContent='Open example'
+      ob.onclick=()=>openSample(SAMPLES.find(s=>s.id===m.memory_id)||SAMPLES[0])
+      card.append(ob)
+    }
+    box.append(card)
   }
 }
+
+// Scan a page (Document AI opt-in with explicit consent + editable OCR preview)
+if($('rec-scan-btn')){
+  $('rec-scan-btn').onclick=()=>$('scan-input').click()
+  $('scan-input').onchange=async e=>{
+    const f=e.target.files[0];e.target.value=''
+    if(!f)return
+    const st=$('scan-status');st.hidden=false
+    if(!confirm('Send this page to Sarvam Document AI for text extraction?'))return
+    st.textContent='Submitting document for extraction…'
+    try{
+      const r=await apiFetch('/v1/documents/scan',{method:'POST',headers:{'Content-Type':f.type||'application/octet-stream','X-BolPotli':'1','X-Consent':'1'},body:f})
+      const j=await r.json().catch(()=>({}))
+      if(!r.ok){st.textContent=j.error||'Document extraction unavailable.';return}
+      st.textContent=`Document job submitted (${j.job_id||'queued'}). Your original page stays private.`
+      $('rec-capture').hidden=true
+      $('scan-preview-panel').hidden=false
+      $('scan-title').value=f.name.replace(/\.[^.]+$/,'')||'Scanned page'
+      $('scan-text').value=''
+      if(j.job_id){
+        try{
+          const jr=await apiFetch('/v1/documents/jobs/'+encodeURIComponent(j.job_id))
+          const jj=await jr.json().catch(()=>({}))
+          if(jr.ok&&jj.results){$('scan-text').value=jj.results.markdown||jj.results.text||JSON.stringify(jj.results)}
+        }catch{}
+      }
+    }catch{st.textContent='Network error submitting document.'}
+  }
+}
+if($('scan-cancel-btn'))$('scan-cancel-btn').onclick=()=>{$('scan-preview-panel').hidden=true;$('rec-capture').hidden=false}
+if($('scan-save-btn'))$('scan-save-btn').onclick=async()=>{
+  const txt=$('scan-text').value.trim()
+  if(!txt){announce('Add or edit extracted text before saving.');return}
+  const r=await apiFetch('/v1/memories',{
+    method:'POST',headers:HDR_JSON,
+    body:JSON.stringify({
+      title:$('scan-title').value.trim()||'Scanned page',
+      speaker_label:$('scan-speaker').value.trim()||'Family archive',
+      kind:'document',language:'hi-IN',transcript_text:txt,transcript_source:'manual',
+    })
+  })
+  const m=await r.json().catch(()=>({}))
+  if(!r.ok||!m.id){announce(m.error||'Could not save scanned page.');return}
+  $('scan-preview-panel').hidden=true
+  await loadLibrary(true)
+  openPersonal(m.id,false)
+  setDetailFeedback('Scanned page saved privately.','ok')
+}
+
+// Ask with voice (Saaras STT with explicit consent)
+let askRec=null,askStream=null,askChunks=[]
+if($('ask-mic-btn')){
+  $('ask-mic-btn').onclick=async()=>{
+    const st=$('ask-voice-status')
+    if(askRec&&askRec.state==='recording'){askRec.stop();return}
+    if(!apiConfigured){st.hidden=false;st.textContent='Voice search needs a configured Sarvam API key.';return}
+    if(!confirm('Record a short question and send it to Sarvam Saaras to transcribe?'))return
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){st.hidden=false;st.textContent='Microphone unavailable in this browser.';return}
+    try{
+      askStream=await navigator.mediaDevices.getUserMedia({audio:true})
+      askChunks=[]
+      askRec=new MediaRecorder(askStream)
+      askRec.ondataavailable=e=>{if(e.data.size)askChunks.push(e.data)}
+      askRec.onstop=async()=>{
+        askStream.getTracks().forEach(t=>t.stop())
+        const b=new Blob(askChunks,{type:askRec.mimeType||'audio/webm'})
+        st.hidden=false;st.textContent='Transcribing question…'
+        $('ask-mic-btn').style.background=''
+        try{
+          const r=await apiFetch('/transcribe',{method:'POST',headers:{'Content-Type':(b.type||'audio/webm').split(';')[0],'X-BolPotli':'1'},body:b})
+          const j=await r.json().catch(()=>({}))
+          if(!r.ok){st.textContent=j.error||'Could not transcribe question.';return}
+          $('ask-input').value=j.transcript||''
+          st.hidden=true
+          if($('ask-input').value.trim())$('ask-form').dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))
+        }catch{st.textContent='Network error transcribing question.'}
+      }
+      askRec.start()
+      st.hidden=false;st.textContent='Listening… tap mic again to search.'
+      $('ask-mic-btn').style.background='var(--selected)'
+    }catch{st.hidden=false;st.textContent='Microphone permission denied.'}
+  }
+}
+
+// Voice Journal (Dictate opt-in, preserves original transcript separately from AI-cleaned text)
+let revOrigText='',revCleanText=''
+if($('rev-dictate-btn')){
+  $('rev-dictate-btn').onclick=async()=>{
+    if(!pendingBlob||!$('sarvam-consent').checked){announce('Check consent first to clean with Dictate.');return}
+    $('rev-dictate-btn').disabled=true;$('rev-dictate-btn').textContent='Cleaning…'
+    try{
+      const r=await apiFetch('/v1/dictate',{method:'POST',headers:{'Content-Type':(pendingBlob.type||'audio/webm').split(';')[0],'X-BolPotli':'1','X-Consent':'1'},body:pendingBlob})
+      const j=await r.json().catch(()=>({}))
+      if(!r.ok){announce(j.error||'Dictate unavailable.');return}
+      revOrigText=j.original_transcript||$('text').value||''
+      revCleanText=j.cleaned_text||revOrigText
+      $('rev-text-wrap').hidden=false
+      $('rev-dictate-toggle').hidden=false
+      $('text').value=revCleanText
+      $('rev-view-clean').setAttribute('aria-pressed','true')
+      $('rev-view-orig').setAttribute('aria-pressed','false')
+      announce('AI-cleaned draft ready. Original transcript preserved.')
+    }catch{announce('Network error calling Dictate.')}
+    finally{$('rev-dictate-btn').disabled=false;$('rev-dictate-btn').textContent='Clean with Dictate'}
+  }
+}
+if($('rev-view-orig'))$('rev-view-orig').onclick=()=>{$('text').value=revOrigText;$('rev-view-orig').setAttribute('aria-pressed','true');$('rev-view-clean').setAttribute('aria-pressed','false')}
+if($('rev-view-clean'))$('rev-view-clean').onclick=()=>{$('text').value=revCleanText;$('rev-view-clean').setAttribute('aria-pressed','true');$('rev-view-orig').setAttribute('aria-pressed','false')}
 
 // Recording (ready -> active with RMS & pause/resume -> review)
 function renderLiveWave(active){
@@ -2817,6 +3021,9 @@ $('auth-signout-btn').onclick=async()=>{
   authSession=null
   localStorage.removeItem(AUTH_SESSION_KEY)
   personalMems=[];currentMem=null;pendingBlob=null
+  askConvContext=null
+  if($('ask-new-conv-btn'))$('ask-new-conv-btn').hidden=true
+  if($('ask-results'))$('ask-results').replaceChildren()
   invalidateLibCache()
   revokeDetailObjectUrl()
   if(navigator.serviceWorker?.controller){navigator.serviceWorker.controller.postMessage({type:'CLEAR_CACHE'})}
