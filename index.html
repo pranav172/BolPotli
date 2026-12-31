@@ -736,6 +736,13 @@ body[data-view="library"][data-lib-empty="true"] #lib-view-toggle{display:none!i
       <h1 id="rec-heading" class="page-title">Record a memory</h1>
 
       <!-- Ready / Active state -->
+      <div id="rec-draft-banner" class="inline-banner" hidden style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <span>Unfinished recording draft found on this device.</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn-primary" id="draft-resume-btn" style="min-height:38px;padding:0 12px">Resume draft</button>
+          <button type="button" class="btn-outline" id="draft-discard-btn" style="min-height:38px;padding:0 12px">Discard draft</button>
+        </div>
+      </div>
       <div id="rec-capture" class="rec-stage">
         <p class="meta-line" id="rec-privacy" style="font-size:16px">Ask before recording someone.</p>
         <p class="rec-badge" id="rec-indicator" hidden><span class="rec-dot" aria-hidden="true"></span><span id="rec-indicator-text">Recording</span></p>
@@ -963,6 +970,17 @@ body[data-view="library"][data-lib-empty="true"] #lib-view-toggle{display:none!i
           <button type="button" class="seg-btn d-speed" data-speed="1" aria-pressed="true">1×</button>
           <button type="button" class="seg-btn d-speed" data-speed="1.25" aria-pressed="false">1.25×</button>
           <button type="button" class="seg-btn d-speed" data-speed="1.5" aria-pressed="false">1.5×</button>
+        </div>
+        <div id="detail-bookmarks-box" style="margin-top:10px;padding:12px;border:1px solid var(--divider);border-radius:12px;background:var(--surface)" hidden>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:14px">Bookmarks</strong>
+            <span class="meta-line" style="font-size:12px">Saved on this device</span>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <input type="text" id="bm-label-input" placeholder="Optional label (e.g. tadka trick)" style="flex:1;min-width:160px;min-height:40px;padding:0 10px;border:1px solid var(--divider);border-radius:8px;background:var(--paper);color:var(--ink)">
+            <button type="button" class="btn-outline" id="bm-add-btn" style="min-height:40px">Add bookmark</button>
+          </div>
+          <div id="bm-list" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div>
         </div>
       </div>
 
@@ -1473,6 +1491,9 @@ function showView(name){
     if(match)$(id).setAttribute('aria-current','page')
     else $(id).removeAttribute('aria-current')
   }
+  if(name!=='ask'&&typeof stopAskAudioMonitor==='function')stopAskAudioMonitor()
+  if(name==='detail'&&window.renderBookmarks)setTimeout(()=>window.renderBookmarks(),60)
+  if(name==='record'&&window.checkRecordingDraftBanner)window.checkRecordingDraftBanner()
   if(name==='ask'&&window.refreshAskSuggestions)window.refreshAskSuggestions()
   if(name!=='ask'&&typeof askRec!=='undefined'&&askRec&&askRec.state==='recording'){try{askRec.stop()}catch{}}
   $('app-scroll').scrollTop=0
@@ -2557,8 +2578,14 @@ if($('scan-save-btn'))$('scan-save-btn').onclick=async()=>{
   setDetailFeedback('Scanned page saved privately.','ok')
 }
 
-// Ask with voice (Saaras STT with explicit consent)
-let askRec=null,askStream=null,askChunks=[]
+// Ask with voice (Saaras STT with explicit consent + optional RMS silence detection)
+let askRec=null,askStream=null,askChunks=[],askSilenceRaf=null,askAudioCtx=null
+const ASK_SILENCE_THRESHOLD=0.025,ASK_SILENCE_TIMEOUT_MS=2200
+function stopAskAudioMonitor(){
+  if(askSilenceRaf){cancelAnimationFrame(askSilenceRaf);askSilenceRaf=null}
+  if(askAudioCtx){try{askAudioCtx.close()}catch{};askAudioCtx=null}
+  if(askStream){try{askStream.getTracks().forEach(t=>t.stop())}catch{};askStream=null}
+}
 if($('ask-mic-btn')){
   $('ask-mic-btn').onclick=async()=>{
     const st=$('ask-voice-status')
@@ -2567,15 +2594,18 @@ if($('ask-mic-btn')){
     if(!confirm('Record a short question and send it to Sarvam Saaras to transcribe?'))return
     if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){st.hidden=false;st.textContent='Microphone unavailable in this browser.';return}
     try{
-      askStream=await navigator.mediaDevices.getUserMedia({audio:true})
+      // Clear stale query text before beginning a new voice question
+      $('ask-input').value=''
+      askStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
       askChunks=[]
       askRec=new MediaRecorder(askStream)
       askRec.ondataavailable=e=>{if(e.data.size)askChunks.push(e.data)}
       askRec.onstop=async()=>{
-        askStream.getTracks().forEach(t=>t.stop())
+        stopAskAudioMonitor()
         const b=new Blob(askChunks,{type:askRec.mimeType||'audio/webm'})
         st.hidden=false;st.textContent='Transcribing question…'
         $('ask-mic-btn').style.background=''
+        if(!b.size){st.textContent='No speech detected.';return}
         try{
           const r=await apiFetch('/transcribe',{method:'POST',headers:{'Content-Type':(b.type||'audio/webm').split(';')[0],'X-BolPotli':'1'},body:b})
           const j=await r.json().catch(()=>({}))
@@ -2585,10 +2615,35 @@ if($('ask-mic-btn')){
           if($('ask-input').value.trim())$('ask-form').dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))
         }catch{st.textContent='Network error transcribing question.'}
       }
+      // Amplitude-based silence detector (never stops before speech begins)
+      try{
+        const AC=window.AudioContext||window.webkitAudioContext
+        if(AC){
+          askAudioCtx=new AC()
+          const src=askAudioCtx.createMediaStreamSource(askStream)
+          const an=askAudioCtx.createAnalyser();an.fftSize=512
+          src.connect(an)
+          const buf=new Uint8Array(an.fftSize)
+          let speechSeen=false,lastLoud=performance.now()
+          const tick=()=>{
+            if(!askRec||askRec.state!=='recording')return
+            an.getByteTimeDomainData(buf)
+            let sum=0
+            for(let i=0;i<buf.length;i++){const v=(buf[i]-128)/128;sum+=v*v}
+            const rms=Math.sqrt(sum/buf.length)
+            if(rms>=ASK_SILENCE_THRESHOLD){speechSeen=true;lastLoud=performance.now()}
+            else if(speechSeen&&(performance.now()-lastLoud)>=ASK_SILENCE_TIMEOUT_MS){
+              askRec.stop();return
+            }
+            askSilenceRaf=requestAnimationFrame(tick)
+          }
+          askSilenceRaf=requestAnimationFrame(tick)
+        }
+      }catch{}
       askRec.start()
       st.hidden=false;st.textContent='Listening… tap mic again to search.'
       $('ask-mic-btn').style.background='var(--selected)'
-    }catch{st.hidden=false;st.textContent='Microphone permission denied.'}
+    }catch{stopAskAudioMonitor();st.hidden=false;st.textContent='Microphone permission denied.'}
   }
 }
 
@@ -3624,6 +3679,107 @@ modeReadyPromise.then(()=>loadLibrary())
     },{threshold:0.05})
     io.observe(playerBlock)
   }
+  // Owner-scoped persistent timestamp bookmarks (device-local)
+  const bmKey=()=>{
+    const uid=(typeof authSession!=='undefined'&&authSession?.user?.id)?authSession.user.id:(typeof clientMode!=='undefined'&&clientMode==='guest'?'guest':'local')
+    return 'bp_bookmarks_'+uid
+  }
+  const readAllBm=()=>{try{return JSON.parse(localStorage.getItem(bmKey())||'{}')}catch{return {}}}
+  const saveAllBm=obj=>localStorage.setItem(bmKey(),JSON.stringify(obj))
+  window.clearBookmarksForMemory=mid=>{
+    const all=readAllBm();delete all[String(mid)];saveAllBm(all)
+  }
+  window.renderBookmarks=()=>{
+    const box=byId('detail-bookmarks-box'),list=byId('bm-list')
+    if(!box||!list||typeof currentMem==='undefined'||!currentMem){if(box)box.hidden=true;return}
+    box.hidden=false
+    const all=readAllBm(),items=(all[String(currentMem.id)]||[]).slice().sort((a,b)=>a.sec-b.sec)
+    list.replaceChildren()
+    for(const bm of items){
+      const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;background:var(--paper)'
+      const seek=document.createElement('button');seek.type='button';seek.className='btn-link';seek.style.cssText='min-height:36px;text-align:left;flex:1'
+      const mm=Math.floor(bm.sec/60)+':'+String(Math.floor(bm.sec%60)).padStart(2,'0')
+      seek.textContent=mm+(bm.label?' — '+bm.label:'')
+      seek.onclick=()=>{const a=byId('detail-audio');if(a&&a.getAttribute('src')){try{a.currentTime=bm.sec;a.play().catch(()=>{})}catch{}}}
+      const del=document.createElement('button');del.type='button';del.className='btn-link';del.style.color='var(--danger)';del.textContent='Remove'
+      del.onclick=()=>{
+        const cur=readAllBm()
+        cur[String(currentMem.id)]=(cur[String(currentMem.id)]||[]).filter(x=>x.id!==bm.id)
+        saveAllBm(cur);window.renderBookmarks()
+      }
+      row.append(seek,del);list.append(row)
+    }
+  }
+  if(byId('bm-add-btn')){
+    byId('bm-add-btn').onclick=()=>{
+      if(typeof currentMem==='undefined'||!currentMem)return
+      const a=byId('detail-audio'),inp=byId('bm-label-input')
+      const sec=Math.max(0,Number(a?.currentTime||0))
+      const label=(inp?.value||'').trim().slice(0,80)
+      const all=readAllBm(),mid=String(currentMem.id)
+      all[mid]=all[mid]||[]
+      all[mid].push({id:'bm_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),sec,label})
+      saveAllBm(all)
+      if(inp)inp.value=''
+      window.renderBookmarks()
+    }
+  }
+
+  // Owner-scoped IndexedDB recording draft recovery (never auto-uploads)
+  const DRAFT_DB='bolpotli_drafts_v1',DRAFT_STORE='drafts'
+  const draftOwner=()=>(typeof authSession!=='undefined'&&authSession?.user?.id)?authSession.user.id:(typeof clientMode!=='undefined'&&clientMode==='guest'?'guest':'local')
+  const openDraftDB=()=>new Promise((res,rej)=>{
+    if(!window.indexedDB){rej(new Error('no_idb'));return}
+    const req=indexedDB.open(DRAFT_DB,1)
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(DRAFT_STORE))req.result.createObjectStore(DRAFT_STORE,{keyPath:'owner'})}
+    req.onsuccess=()=>res(req.result)
+    req.onerror=()=>rej(req.error)
+  })
+  window.saveRecordingDraft=async(draft)=>{
+    try{
+      const db=await openDraftDB()
+      const tx=db.transaction(DRAFT_STORE,'readwrite')
+      tx.objectStore(DRAFT_STORE).put({owner:draftOwner(),title:draft.title||'',speaker:draft.speaker||'',transcript:draft.transcript||'',blob:draft.blob||null,updatedAt:Date.now()})
+    }catch{}
+  }
+  window.loadRecordingDraft=async()=>{
+    try{
+      const db=await openDraftDB()
+      return await new Promise(res=>{
+        const req=db.transaction(DRAFT_STORE,'readonly').objectStore(DRAFT_STORE).get(draftOwner())
+        req.onsuccess=()=>res(req.result||null)
+        req.onerror=()=>res(null)
+      })
+    }catch{return null}
+  }
+  window.clearRecordingDraft=async()=>{
+    try{
+      const db=await openDraftDB()
+      db.transaction(DRAFT_STORE,'readwrite').objectStore(DRAFT_STORE).delete(draftOwner())
+      const b=byId('rec-draft-banner');if(b)b.hidden=true
+    }catch{}
+  }
+  window.checkRecordingDraftBanner=async()=>{
+    const d=await window.loadRecordingDraft()
+    const b=byId('rec-draft-banner')
+    if(!b)return
+    b.hidden=!d
+    if(d){
+      const rb=byId('draft-resume-btn'),dbtn=byId('draft-discard-btn')
+      if(rb)rb.onclick=()=>{
+        if(byId('rev-title'))byId('rev-title').value=d.title||''
+        if(byId('rev-speaker'))byId('rev-speaker').value=d.speaker||''
+        if(byId('rev-transcript'))byId('rev-transcript').value=d.transcript||''
+        if(d.blob&&typeof pendingBlob!=='undefined')pendingBlob=d.blob
+        if(byId('rec-capture'))byId('rec-capture').hidden=true
+        if(byId('rec-review'))byId('rec-review').hidden=false
+        b.hidden=true
+      }
+      if(dbtn)dbtn.onclick=()=>window.clearRecordingDraft()
+    }
+  }
+  window.checkRecordingDraftBanner()
+
   // Central workflow toast + orchestrator helper
   function showToast(msg,ms=0){
     const t=byId('workflow-toast');if(!t)return
