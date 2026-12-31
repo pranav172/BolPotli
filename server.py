@@ -293,13 +293,16 @@ class App(BaseHTTPRequestHandler):
             sw = ROOT / "sw.js"
             if sw.is_file():
                 return self.send(200, sw.read_bytes(), "application/javascript; charset=utf-8", extra_headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
-        if path.startswith("/static/icons/"):
-            icon_name = path[len("/static/icons/"):]
-            if re.fullmatch(r"[a-zA-Z0-9._-]+\.png", icon_name):
-                icon_path = ROOT / "static" / "icons" / icon_name
-                if icon_path.is_file():
-                    return self.send(200, icon_path.read_bytes(), "image/png", extra_headers={"Cache-Control": "public, max-age=604800"})
-            return self.send(404, {"error": "Icon not found."})
+        if path.startswith("/static/icons/") or path.startswith("/static/brand/"):
+            subdir = "icons" if path.startswith("/static/icons/") else "brand"
+            asset_name = path[len(f"/static/{subdir}/"):]
+            mime_map = {".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
+            if re.fullmatch(r"[a-zA-Z0-9._-]+\.(?:png|svg|ico)", asset_name):
+                asset_path = ROOT / "static" / subdir / asset_name
+                if asset_path.is_file():
+                    ct = mime_map.get(asset_path.suffix.lower(), "application/octet-stream")
+                    return self.send(200, asset_path.read_bytes(), ct, extra_headers={"Cache-Control": "public, max-age=604800"})
+            return self.send(404, {"error": "Asset not found."})
         if path in ("/healthz", "/health"):
             return self.send(200, {"status": "ok", "version": "0.8.0", "storage_mode": get_storage_mode()})
         if not self._check_host():

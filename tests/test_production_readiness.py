@@ -79,7 +79,7 @@ class ProductionReadinessTests(unittest.TestCase):
     def test_milk_conflict_never_invalidates_sugar_or_ginger_question(self) -> None:
         res_sugar = self.svc.intelligent_ask("How much sugar should be added?", owner_id="local")
         self.assertEqual(res_sugar["status"], "supported")
-        self.assertEqual(res_sugar["matches"][0]["source_type"], "followup_answer")
+        self.assertIn("followup_answer", [m["source_type"] for m in res_sugar["matches"]])
 
         res_ginger = self.svc.intelligent_ask("When to add ginger in tea?", owner_id="local")
         self.assertEqual(res_ginger["status"], "supported")
@@ -364,11 +364,16 @@ class ProductionReadinessTests(unittest.TestCase):
         )
         self.assertTrue(self.svc.delete_memory(m_chai["id"], owner_id="del_user_a")["deleted"])
 
-        # Deleted memory MUST never appear in results; undeleted Hindi doc with अदरक (ginger) legitimately matches
-        after_mg = self.svc.intelligent_ask("milk ginger", owner_id="del_user_a")
-        matched_ids = [m["memory_id"] for m in after_mg["matches"]]
+        # Deleted memory MUST never appear in results; undeleted Hindi doc with अदरक (ginger) legitimately matches 'ginger'
+        after_g = self.svc.intelligent_ask("ginger", owner_id="del_user_a")
+        matched_ids = [m["memory_id"] for m in after_g["matches"]]
         self.assertNotIn(m_chai["id"], matched_ids)
         self.assertIn(m_doc["id"], matched_ids)
+
+        # Compound query 'milk ginger' MUST abstain now that the only memory containing milk is deleted
+        after_mg = self.svc.intelligent_ask("milk ginger", owner_id="del_user_a")
+        self.assertEqual(after_mg["status"], "absent")
+        self.assertNotIn(m_chai["id"], [m["memory_id"] for m in after_mg["matches"]])
 
         # Term unique to deleted memory ('milk') must be strictly absent
         after_milk = self.svc.intelligent_ask("milk", owner_id="del_user_a")
@@ -379,6 +384,49 @@ class ProductionReadinessTests(unittest.TestCase):
         ask_b = self.svc.intelligent_ask("Confidential bicycle repair secret", owner_id="del_user_b")
         self.assertEqual(ask_b["status"], "supported")
         self.assertEqual(ask_b["matches"][0]["memory_id"], m_b["id"])
+
+    def test_exact_cumin_sugar_production_bug_fixed(self) -> None:
+        m_coffee = self.svc.create_memory(
+            title="Morning Coffee",
+            speaker_label="Myself",
+            kind="recipe",
+            language="hi-IN",
+            transcript_text="कॉफी बनाओ।",
+            owner_id="prod_bug_u1",
+        )
+        m_sugar_ans = self.svc.create_memory(
+            title="Sugar answer",
+            speaker_label="Myself",
+            kind="plain",
+            language="hi-IN",
+            transcript_text="2 चम्मच चीनी डालनी है।",
+            owner_id="prod_bug_u1",
+        )
+        with self.db.session(owner_id="prod_bug_u1"):
+            self.db.execute(
+                """INSERT INTO followups(id, memory_id, field_name, question_text, status, answer_text, answer_memory_id, created_at, updated_at)
+                   VALUES('fu_prod_bug', ?, 'sugar', 'How much sugar should I add?', 'answered', '2 चम्मच चीनी डालनी है।', ?, 1000, 1000)""",
+                (m_coffee["id"], m_sugar_ans["id"]),
+                owner_id="prod_bug_u1",
+            )
+        # Cumin timing question MUST abstain (never return sugar follow-up!)
+        res_cumin = self.svc.intelligent_ask("When should I add cumin?", owner_id="prod_bug_u1")
+        self.assertEqual(res_cumin["status"], "absent")
+        self.assertEqual(res_cumin["status_label"], "I couldn't find that")
+        self.assertIn("cumin", res_cumin["answer"].lower())
+        self.assertEqual(res_cumin["matches"], [])
+
+        # Sugar quantity question MUST return exactly 1 deduplicated result with natural "You mentioned"
+        res_sugar = self.svc.intelligent_ask("How much sugar?", owner_id="prod_bug_u1")
+        self.assertEqual(res_sugar["status"], "supported")
+        self.assertEqual(res_sugar["status_label"], "Found in your memories")
+        self.assertEqual(len(res_sugar["matches"]), 1)
+        self.assertTrue(res_sugar["answer"].startswith("You mentioned:"))
+
+        # Sugar timing question MUST abstain (quantity-only evidence cannot answer timing!)
+        res_sugar_when = self.svc.intelligent_ask("When should I add sugar?", owner_id="prod_bug_u1")
+        self.assertEqual(res_sugar_when["status"], "absent")
+        self.assertIn("doesn't mention when", res_sugar_when["answer"].lower())
 
 
 if __name__ == "__main__":

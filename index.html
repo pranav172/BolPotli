@@ -9,10 +9,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="BolPotli">
 <meta name="description" content="Preserve family voices, recipes, stories and wisdom.">
+<meta property="og:title" content="BolPotli — Keep the way they say it">
+<meta property="og:description" content="Preserve family voices, recipes, stories and wisdom.">
+<meta property="og:image" content="/static/brand/bolpotli-wordmark.png">
+<meta property="og:type" content="website">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/static/icons/favicon.svg">
+<link rel="icon" type="image/x-icon" href="/static/icons/favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="/static/icons/favicon-16.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png">
-<title>BolPotli · बोलपोटली</title>
+<title>BolPotli — Your memories</title>
 <style>
 :root{
   --paper:#FAF8F2;
@@ -33,6 +40,12 @@
   --radius-panel:16px;
   --page-max:1680px;
   --page-padding:clamp(20px,3vw,56px);
+  /* Centralized motion tokens */
+  --t-instant:100ms;
+  --t-fast:180ms;
+  --t-panel:260ms;
+  --t-celebrate:520ms;
+  --ease-out:cubic-bezier(0.22,1,0.36,1);
   --section-gap:32px;
   --content-gap:24px;
   --control-gap:12px;
@@ -40,6 +53,16 @@
   --font-serif:Georgia,"Times New Roman",serif;
   --font-sans:system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari","Nirmala UI",sans-serif;
 }
+/* Conversational Ask message thread */
+.ask-thread{display:flex;flex-direction:column;gap:14px;padding-bottom:8px}
+.ask-turn{display:flex;flex-direction:column;gap:8px;animation:bpFadeUp var(--t-fast) var(--ease-out) both}
+.ask-user-bubble{align-self:flex-end;max-width:85%;background:var(--accent);color:var(--on-accent);padding:11px 16px;border-radius:16px 16px 4px 16px;font-size:16px;line-height:1.45;word-break:break-word}
+.ask-bot-bubble{align-self:flex-start;width:100%;max-width:680px;background:var(--surface);border:1px solid var(--divider);padding:14px 16px;border-radius:16px 16px 16px 4px;display:flex;flex-direction:column;gap:10px}
+.ask-friendly-status{display:inline-flex;align-items:center;font-size:13px;font-weight:600;color:var(--accent);letter-spacing:0.01em}
+.ask-actions-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ask-composer{position:sticky;bottom:0;background:var(--paper);padding-top:10px;padding-bottom:6px;border-top:1px solid var(--divider);z-index:5}
+@keyframes bpFadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.ask-turn{animation:none}}
 :root[data-theme="dark"]{
   --paper:#171816;
   --surface:#222320;
@@ -567,12 +590,8 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
   <header class="app-header">
     <div class="header-inner">
       <button type="button" class="brand" id="brand-btn" aria-label="BolPotli library">
-        <svg aria-hidden="true" viewBox="0 0 34 38">
-          <path fill="var(--accent)" d="M8 2Q17 6 26 2L22 11Q38 31 23 35Q17 37 11 35Q-4 31 12 11Z"/>
-          <path d="M9 11h16M10 24v-5m5 9V16m5 10v-8m5 6v-4" stroke="#FAF9F6" stroke-width="2.3" stroke-linecap="round"/>
-        </svg>
-        <span class="brand-name">BolPotli</span>
-        <span class="brand-hi" lang="hi">बोलपोटली</span>
+        <img src="/static/brand/potlu-animated.svg" alt="" width="34" height="34" style="width:34px;height:34px;display:block;flex-shrink:0">
+        <span class="brand-name" style="letter-spacing:-0.03em">BolPotli</span>
       </button>
 
       <nav class="desktop-nav" aria-label="Primary navigation">
@@ -810,37 +829,39 @@ dialog.org-dialog::backdrop{background:rgba(20,20,18,0.45)}
 
     <!-- DESTINATION 3: ASK -->
     <section id="view-ask" class="page-wrap narrow" hidden aria-labelledby="ask-heading">
-      <h1 id="ask-heading" class="page-title">What would you like to remember?</h1>
-      <p class="meta-line" style="font-size:16px">Ask about your saved recipes, stories and skills. Results link directly back to the original voice.</p>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div>
+          <h1 id="ask-heading" class="page-title" style="margin-bottom:4px">Ask your memories</h1>
+          <p class="meta-line" style="font-size:15px;margin:0">Every answer links back to the original voice.</p>
+        </div>
+        <button type="button" id="ask-new-conv-btn" class="btn-outline" hidden style="min-height:40px">New conversation</button>
+      </div>
 
-      <form id="ask-form" style="display:flex;flex-direction:column;gap:12px">
+      <div id="ask-suggestions-box" class="ask-suggestions" aria-label="Suggested questions">
+        <button type="button" class="ask-sugg-btn" data-q="sugar">How much sugar?</button>
+        <button type="button" class="ask-sugg-btn" data-q="chai">What about making chai?</button>
+        <button type="button" class="ask-sugg-btn" data-q="jeera">When should I add cumin?</button>
+      </div>
+
+      <div id="ask-results" class="ask-thread" aria-live="polite"></div>
+
+      <form id="ask-form" class="ask-composer" style="display:flex;flex-direction:column;gap:8px">
         <label for="ask-input" class="sr-only">Ask a question</label>
         <div style="display:flex;gap:8px;align-items:center">
           <input type="search" id="ask-input" class="search-input" placeholder="Ask about your memories…" style="flex:1;min-width:0">
           <button type="button" class="btn-outline" id="ask-mic-btn" aria-label="Ask with voice" style="min-width:52px;min-height:52px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
           </button>
+          <button type="submit" class="btn-dark" style="min-height:52px;padding:0 18px">Ask</button>
         </div>
-        <p id="ask-voice-status" class="meta-line" hidden></p>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-          <label class="check-line" style="min-height:44px">
+          <p id="ask-voice-status" class="meta-line" style="margin:0" hidden></p>
+          <label class="check-line" style="min-height:36px;font-size:13px;color:var(--muted)">
             <input type="checkbox" id="ask-include-samples">
             <span>Include examples</span>
           </label>
-          <div style="display:flex;gap:8px;align-items:center">
-            <button type="button" id="ask-new-conv-btn" class="btn-outline" hidden>New conversation</button>
-            <button type="submit" class="btn-dark">Search</button>
-          </div>
         </div>
       </form>
-
-      <div class="ask-suggestions" aria-label="Example questions">
-        <button type="button" class="ask-sugg-btn" data-q="sugar">How much sugar goes into Maa's kheer?</button>
-        <button type="button" class="ask-sugg-btn" data-q="chai">What did Maa say about making chai?</button>
-        <button type="button" class="ask-sugg-btn" data-q="jeera">When should I add cumin?</button>
-      </div>
-
-      <div id="ask-results" style="display:flex;flex-direction:column;gap:12px"></div>
     </section>
 
     <!-- DETAIL VIEW -->
@@ -1365,6 +1386,14 @@ function showView(name){
   }
   const map={library:'library',detail:'library',ask:'ask',record:'record',settings:'library'}
   const active=map[name]||'library'
+  const pageTitles={
+    library:'BolPotli — Your memories',
+    detail:'BolPotli — Memory',
+    ask:'BolPotli — Ask',
+    record:'BolPotli — Record',
+    settings:'BolPotli — Settings',
+  }
+  document.title=pageTitles[name]||'BolPotli — Your memories'
   for(const id of ['dnav-library','dnav-ask','bnav-library','bnav-ask']){
     const match=id.endsWith(active)
     if(match)$(id).setAttribute('aria-current','page')
@@ -2265,6 +2294,7 @@ if($('ask-new-conv-btn')){
   $('ask-new-conv-btn').onclick=()=>{
     askConvContext=null
     $('ask-new-conv-btn').hidden=true
+    if($('ask-suggestions-box'))$('ask-suggestions-box').hidden=false
     $('ask-input').value=''
     $('ask-results').replaceChildren()
     $('ask-input').focus()
@@ -2274,8 +2304,9 @@ if($('ask-new-conv-btn')){
 $('ask-form').onsubmit=async e=>{
   e.preventDefault()
   const q=$('ask-input').value.trim();if(!q)return
-  const box=$('ask-results');box.replaceChildren()
+  const box=$('ask-results')
   if(clientMode==='guest'){
+    box.replaceChildren()
     const ql=q.toLowerCase()
     const rows=await GuestDB.list()
     const hits=rows.filter(g=>((g.title||'')+' '+(g.speaker_label||'')+' '+(g.notes||'')+' '+(g.transcript_text||'')).toLowerCase().includes(ql))
@@ -2298,19 +2329,35 @@ $('ask-form').onsubmit=async e=>{
     }
     return
   }
+  if($('ask-suggestions-box'))$('ask-suggestions-box').hidden=true
+  const turn=document.createElement('div');turn.className='ask-turn'
+  const ub=document.createElement('div');ub.className='ask-user-bubble';ub.dir='auto';ub.textContent=q
+  turn.append(ub)
+  const bb=document.createElement('div');bb.className='ask-bot-bubble'
+  turn.append(bb)
+  box.append(turn)
+  $('ask-input').value=''
+  const FRIENDLY_LABELS={
+    supported:'Found in your memories',
+    absent:"I couldn't find that",
+    ambiguous:'Which memory did you mean?',
+    contradictory:'I found different answers',
+  }
   const r=await apiFetch('/v1/ask',{method:'POST',headers:HDR_JSON,body:JSON.stringify({query:q,include_samples:$('ask-include-samples').checked,conversation_context:askConvContext})})
   const j=await r.json().catch(()=>({}))
   if(!r.ok){
     const er=document.createElement('p');er.className='inline-banner error';er.textContent=j.error||'Search unavailable.'
-    box.append(er);return
+    bb.append(er);return
   }
   askConvContext=j.conversation_context||null
-  if($('ask-new-conv-btn'))$('ask-new-conv-btn').hidden=!askConvContext
-  const badge=document.createElement('span');badge.className='state-badge';badge.textContent=(j.status||'absent').toUpperCase()
-  const ans=document.createElement('p');ans.style.cssText='margin:4px 0;font-size:18px;font-weight:500;line-height:1.5';ans.dir='auto';ans.textContent=j.answer||j.message||''
-  box.append(badge,ans)
+  if($('ask-new-conv-btn'))$('ask-new-conv-btn').hidden=false
+  const stKey=(j.status||'absent').toLowerCase()
+  const badge=document.createElement('span');badge.className='ask-friendly-status';badge.textContent=j.status_label||FRIENDLY_LABELS[stKey]||stKey
+  const ans=document.createElement('p');ans.style.cssText='margin:2px 0;font-size:17px;font-weight:500;line-height:1.55';ans.dir='auto';ans.textContent=j.answer||j.message||''
+  bb.append(badge,ans)
   if(j.status!=='absent'&&j.answer){
-    const ra=document.createElement('button');ra.type='button';ra.className='btn-outline';ra.style.alignSelf='flex-start'
+    const arow=document.createElement('div');arow.className='ask-actions-row'
+    const ra=document.createElement('button');ra.type='button';ra.className='btn-outline';ra.style.minHeight='40px'
     ra.textContent='Read aloud'
     ra.onclick=async()=>{
       ra.disabled=true;ra.textContent='Loading voice…'
@@ -2323,17 +2370,24 @@ $('ask-form').onsubmit=async e=>{
       }catch{announce('Assistant voice unavailable.')}
       finally{ra.disabled=false;ra.textContent='Read aloud'}
     }
-    box.append(ra)
+    const cpy=document.createElement('button');cpy.type='button';cpy.className='btn-outline';cpy.style.minHeight='40px'
+    cpy.textContent='Copy answer'
+    cpy.onclick=async()=>{
+      try{await navigator.clipboard.writeText(j.answer);cpy.textContent='Copied';setTimeout(()=>cpy.textContent='Copy answer',1500)}catch{}
+    }
+    arow.append(ra,cpy);bb.append(arow)
   }
   if(j.suggested_followup){
-    const sf=document.createElement('p');sf.className='meta-line';sf.textContent=j.suggested_followup
-    box.append(sf)
+    const sf=document.createElement('p');sf.className='meta-line';sf.style.margin='2px 0';sf.textContent=j.suggested_followup
+    bb.append(sf)
   }
-  for(const m of (j.matches||[])){
+  const allMatches=j.matches||[]
+  const renderCard=m=>{
     const card=document.createElement('div');card.className='search-hit'
+    const spk=(String(m.speaker_label||'').toLowerCase()==='myself')?'You':(m.speaker_label||'Speaker')
     const srcTag=m.source_type==='followup_answer'?' · Follow-up answer':(m.source_type==='document'?' · Scanned page':(m.source_type==='sample'?' (Sample)':''))
-    const t=document.createElement('strong');t.textContent=(m.title||'Memory')+' — '+(m.speaker_label||'Speaker')+srcTag
-    const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='17px';ex.dir='auto';ex.textContent=m.text||m.excerpt||''
+    const t=document.createElement('strong');t.textContent=(m.title||'Memory')+' — '+spk+srcTag
+    const ex=document.createElement('p');ex.style.margin='0';ex.style.fontSize='16px';ex.style.lineHeight='1.5';ex.dir='auto';ex.textContent=m.text||m.excerpt||''
     card.append(t,ex)
     if(m.source_asset_id){
       const pb=document.createElement('button');pb.type='button';pb.className='btn-link'
@@ -2352,8 +2406,22 @@ $('ask-form').onsubmit=async e=>{
       ob.onclick=()=>openSample(SAMPLES.find(s=>s.id===m.memory_id)||SAMPLES[0])
       card.append(ob)
     }
-    box.append(card)
+    return card
   }
+  if(allMatches.length>0){
+    bb.append(renderCard(allMatches[0]))
+  }
+  if(allMatches.length>1){
+    const det=document.createElement('details');det.style.marginTop='4px'
+    const sum=document.createElement('summary');sum.style.cssText='cursor:pointer;font-size:14px;color:var(--muted);min-height:36px;display:flex;align-items:center'
+    sum.textContent=`More sources (${allMatches.length-1})`
+    det.append(sum)
+    const extraWrap=document.createElement('div');extraWrap.style.cssText='display:flex;flex-direction:column;gap:8px;margin-top:6px'
+    for(const m of allMatches.slice(1))extraWrap.append(renderCard(m))
+    det.append(extraWrap)
+    bb.append(det)
+  }
+  turn.scrollIntoView({behavior:'smooth',block:'end'})
 }
 
 // Scan a page (Document AI opt-in with explicit consent + editable OCR preview)

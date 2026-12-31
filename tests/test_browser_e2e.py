@@ -111,13 +111,14 @@ class TestBolPotliBrowserE2E(unittest.TestCase):
             self.assertFalse(page.locator("#ask-include-samples").is_checked())
             page.fill("#ask-input", "chilli")
             page.click('#ask-form button[type="submit"]')
-            page.wait_for_selector("#ask-results .state-badge")
-            self.assertIn("ABSENT", page.locator("#ask-results").inner_text())
+            page.wait_for_selector("#ask-results .ask-friendly-status")
+            self.assertIn("I couldn't find that", page.locator("#ask-results").inner_text())
 
             page.check("#ask-include-samples")
+            page.fill("#ask-input", "chilli")
             page.click('#ask-form button[type="submit"]')
-            page.wait_for_timeout(150)
-            self.assertIn("SUPPORTED", page.locator("#ask-results").inner_text())
+            page.wait_for_timeout(200)
+            self.assertIn("Found in your memories", page.locator("#ask-results").inner_text())
 
             # 5. Settings > Usage shows estimated status & zero live calls
             page.click("#settings-btn")
