@@ -3,7 +3,7 @@
  * magic links, private recordings, transcripts, share links, AI responses,
  * or any URL containing query strings or hash fragments.
  */
-const CACHE_NAME = 'bolpotli-shell-v2';
+const CACHE_NAME = 'bolpotli-shell-v3';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',

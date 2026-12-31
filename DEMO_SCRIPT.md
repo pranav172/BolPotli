@@ -1,0 +1,8 @@
+# BolPotli — Hackathon Demo Script (3 Minutes)
+
+1. **Problem (20s):** Family recipes, stories, and skills live in elders' voices across Hindi, English, and Hinglish — usually lost in messaging apps or unsearchable audio clips.
+2. **Record & Preserve (35s):** Open BolPotli on mobile PWA (standalone or browser). Record a short Hindi recipe tip, review with real waveform, toggle explicit Sarvam consent, transcribe with **Saaras v4** (preserving word-level timestamps), and save.
+3. **Organise & Ask (40s):** Click **Organise steps** → choose **Sarvam 105B** (`reasoning_effort: "none"`). Show structured ingredients, atomic bilingual steps, and evidence timestamps synced to the waveform. Tap **Listen to question** (clearly labelled **Bulbul** AI assistant voice).
+4. **Follow-up Answer Without Polluting Library (35s):** Tap **Record answer** inside the parent memory — stays inline, links via `answer_memory_id`, updates parent row with `1 answer`, and plays independently without overwriting the original voice.
+5. **Multilingual Search & Privacy (30s):** Open **Ask** and search in Hinglish (*"Mummy chai kaise banati hain?"*). Show grounded evidence citation, **Settings → Usage** cost controls, offline guest mode (IndexedDB), and **Install BolPotli** PWA prompt.
+6. **What's Next / Studio Workflows (20s):** Highlight **SARVAM_INTEGRATIONS.md** — opt-in adapters built for Token Factory (`embeddinggemma-2`), Prism (`sarvam-prism`), Document AI (`/doc-ai/v1/job/parse`), and Dictate (`/v2/dictate`), plus documented Studio workflows for Voice Agents (Samvaad), Content Studio (no family voice cloning), and Indus Cowork.

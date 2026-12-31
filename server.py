@@ -34,6 +34,7 @@ from bolpotli.db import Database
 from bolpotli.pg_db import PostgresDatabase
 from bolpotli.evidence import legacy_phrases_from_raw, time_ok  # noqa: F401
 from bolpotli.languages import list_languages
+from bolpotli.intelligence import feature_enabled
 from bolpotli.perf import get_tracker, perf_context
 from bolpotli.pricing import estimate_stt_inr
 from bolpotli.sarvam import SarvamClient, build_multipart_stt
@@ -318,6 +319,11 @@ class App(BaseHTTPRequestHandler):
                 "configured": bool(KEY),
                 "version": "0.8.0",
                 "storage_mode": mode,
+                "embeddings_enabled": feature_enabled("BOLPOTLI_ENABLE_EMBEDDINGS"),
+                "prism_enabled": feature_enabled("BOLPOTLI_ENABLE_PRISM"),
+                "document_ai_enabled": feature_enabled("BOLPOTLI_ENABLE_DOCUMENT_AI"),
+                "dictate_enabled": feature_enabled("BOLPOTLI_ENABLE_DICTATE"),
+                "ask_generation_enabled": feature_enabled("BOLPOTLI_ENABLE_ASK_GENERATION"),
                 "supabase_configured": bool(cfg["url"] and cfg["anon_key"]),
                 "supabase_url": cfg["url"] if cfg["url"] else "",
                 "supabase_anon_key": cfg["anon_key"] if cfg["anon_key"] else "",
@@ -380,6 +386,10 @@ class App(BaseHTTPRequestHandler):
                 if m:
                     data, mime = svc.read_asset_bytes(m.group(1), owner_id=owner_id)
                     return self._serve_audio_range(data, mime)
+
+                m = _match(r"/v1/documents/jobs/([a-zA-Z0-9_-]+)", path)
+                if m:
+                    return self.send(200, svc.get_document_job(m.group(1), owner_id=owner_id))
 
                 if path == "/v1/usage":
                     rows = svc.db.query_all(
@@ -764,6 +774,51 @@ class App(BaseHTTPRequestHandler):
                         target_storage=SupabaseStorageAdapter(),
                     ),
                 )
+
+            if path == "/v1/ask":
+                user = self._resolve_user()
+                body = self._read_json()
+                use_emb = bool(body.get("use_embeddings"))
+                use_prism = bool(body.get("use_prism"))
+                use_gen = bool(body.get("use_generation"))
+                if use_emb or use_prism or use_gen:
+                    self._block_guest_paid_ai(user)
+                return self.send(
+                    200,
+                    svc.intelligent_ask(
+                        str(body.get("query") or ""),
+                        owner_id=user.owner_id,
+                        include_samples=bool(body.get("include_samples")),
+                        use_embeddings=use_emb,
+                        use_prism=use_prism,
+                        use_generation=use_gen,
+                        consent_granted=bool(body.get("consent")),
+                        conversation_context=body.get("conversation_context") if isinstance(body.get("conversation_context"), dict) else None,
+                    ),
+                )
+
+            if path == "/v1/documents/scan":
+                user = self._resolve_user()
+                self._block_guest_paid_ai(user)
+                try:
+                    n = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    n = 0
+                mime = self.headers.get_content_type()
+                if not 0 < n <= 10 * 1024 * 1024:
+                    raise ServiceError(400, "bad_document", "Use a PDF, JPEG, or PNG file under 10 MiB.")
+                raw_doc = self.rfile.read(n)
+                consent_ok = self.headers.get("X-Consent") == "1"
+                return self.send(202, svc.scan_document(raw_doc, mime, owner_id=user.owner_id, consent_granted=consent_ok))
+
+            if path == "/v1/dictate":
+                user = self._resolve_user()
+                self._block_guest_paid_ai(user)
+                data, mime = self._read_binary()
+                consent_ok = self.headers.get("X-Consent") == "1"
+                lang = str(self.headers.get("X-Language") or "auto").strip()
+                d_mode = str(self.headers.get("X-Mode") or "transcribe").strip()
+                return self.send(200, svc.dictate_journal(data, mime, owner_id=user.owner_id, language_code=lang, mode=d_mode, consent_granted=consent_ok))
 
             m = _match(r"/v1/memories/([a-zA-Z0-9_-]+)/grants", path)
             if m:

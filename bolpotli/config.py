@@ -17,6 +17,8 @@ def load_env_file() -> bool:
     if _ENV_LOADED:
         return False
     _ENV_LOADED = True
+    if os.environ.get("BOLPOTLI_DISABLE_DOTENV", "").strip().lower() in ("1", "true", "yes"):
+        return False
     env_path = ROOT / ".env"
     if not env_path.is_file():
         return False
@@ -53,7 +55,7 @@ ALLOWED_MIME = {
     "audio/aac": "aac",
 }
 
-ALLOWED_KINDS = ("recipe", "skill", "story", "phrase", "object", "message", "sound", "plain")
+ALLOWED_KINDS = ("recipe", "skill", "story", "phrase", "object", "message", "sound", "plain", "document", "journal")
 ALLOWED_LLM_MODELS = ("sarvam-105b", "sarvam-105b-conversations")
 ALLOWED_STORAGE_MODES = ("local", "guest", "cloud")
 

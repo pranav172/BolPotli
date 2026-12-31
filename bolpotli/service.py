@@ -30,6 +30,17 @@ from .evidence import (
     search_phrases,
 )
 from .languages import get_bulbul_speaker, is_supported_language, list_languages
+from .intelligence import (
+    DictateClient,
+    DocumentAIClient,
+    PrismDecisionClient,
+    TokenFactoryEmbeddingsClient,
+    estimate_embedding_inr,
+    estimate_prism_inr,
+    feature_enabled,
+    hybrid_rank_segments,
+    validate_generated_answer,
+)
 from .pricing import estimate_llm_inr, estimate_stt_inr, estimate_translate_inr, estimate_tts_inr
 from .sample import sample_records
 from .sarvam import ProviderError, SarvamClient
@@ -2158,3 +2169,433 @@ class BolPotliService:
                 uploaded += 1
         self._audit("migrate_local_to_cloud", "ok", None, owner_id)
         return {"migrated": True, "recordings_scanned": len(rows), "objects_uploaded": uploaded}
+
+    # ---------- Sarvam Memory Intelligence (Ask, Document AI, Dictate) ----------
+    def intelligent_ask(
+        self,
+        query: str,
+        *,
+        owner_id: str = "local",
+        include_samples: bool = False,
+        use_embeddings: bool = False,
+        use_prism: bool = False,
+        use_generation: bool = False,
+        consent_granted: bool = False,
+        conversation_context: dict[str, Any] | None = None,
+        top_k: int = 5,
+    ) -> dict[str, Any]:
+        """Unified owner-scoped Ask combining lexical search, follow-up answers,
+        session-scoped conversational context, optional Token Factory embeddings,
+        query-aware contradiction/ambiguity detection (or Prism), and optional
+        Sarvam 105B grounded synthesis with deterministic claim validation.
+
+        Never fabricates answers or timestamps. Zero paid API calls by default.
+        """
+        q = (query or "").strip()
+        if not q:
+            return {
+                "status": "absent",
+                "answer": "Please ask a question about your saved memories.",
+                "matches": [],
+                "decision": None,
+                "suggested_followup": None,
+                "used_embeddings": False,
+                "used_prism": False,
+                "used_generation": False,
+                "generation_validated": False,
+                "conversation_context": None,
+            }
+
+        # Resolve short elliptical follow-up questions ("And sugar?", "What about salt?", "और चीनी?")
+        effective_query = q
+        ctx = conversation_context if isinstance(conversation_context, dict) else {}
+        ctx_mem_id = str(ctx.get("last_memory_id") or "").strip()
+        ctx_title = str(ctx.get("last_title") or "").strip()
+        is_followup_turn = bool(ctx_title or ctx_mem_id) and (
+            len(q.split()) <= 4
+            or q.lower().startswith(("and ", "what about ", "how about ", "और ", "इसमें "))
+        )
+        if is_followup_turn and ctx_title:
+            effective_query = f"{q} {ctx_title}"
+
+        segments: list[dict[str, Any]] = []
+        with self.db.session(owner_id=owner_id):
+            mem_rows = self.db.query_all(
+                """SELECT m.id, m.title, m.speaker_label, m.kind, m.language, m.is_sample,
+                          m.revision,
+                          (SELECT a.id FROM assets a WHERE a.memory_id = m.id ORDER BY a.created_at DESC LIMIT 1) AS asset_id,
+                          (SELECT t.text FROM transcripts t WHERE t.memory_id = m.id ORDER BY t.revision DESC LIMIT 1) AS tr_text,
+                          (SELECT t.phrases_json FROM transcripts t WHERE t.memory_id = m.id ORDER BY t.revision DESC LIMIT 1) AS phrases_json
+                FROM memories m
+                WHERE m.owner_id = ? AND m.deleted_at IS NULL"""
+                + ("" if include_samples else " AND m.is_sample = FALSE"),
+                (owner_id,),
+                owner_id=owner_id,
+            )
+            fu_rows = self.db.query_all(
+                """SELECT f.id, f.memory_id, f.field_name, f.question_text, f.answer_text,
+                          f.answer_memory_id,
+                          mp.title AS parent_title, mp.speaker_label AS parent_speaker,
+                          (SELECT a.id FROM assets a WHERE a.memory_id = f.answer_memory_id ORDER BY a.created_at DESC LIMIT 1) AS answer_asset_id,
+                          (SELECT a.duration_ms FROM assets a WHERE a.memory_id = f.answer_memory_id ORDER BY a.created_at DESC LIMIT 1) AS answer_duration_ms
+                FROM followups f
+                JOIN memories mp ON f.memory_id = mp.id
+                WHERE mp.owner_id = ? AND mp.deleted_at IS NULL AND f.status = 'answered'""",
+                (owner_id,),
+                owner_id=owner_id,
+            )
+
+        def _expand_aliases(txt: str) -> str:
+            low = (txt or "").lower()
+            extra = []
+            groups = (
+                ("cumin", "jeera", "जीरा"),
+                ("mustard", "sarson", "सरसों"),
+                ("milk", "doodh", "दूध"),
+                ("sugar", "cheeni", "चीनी"),
+                ("tea", "chai", "चाय"),
+                ("ginger", "adrak", "अदरक"),
+                ("potato", "aloo", "आलू"),
+                ("salt", "namak", "नमक"),
+                ("chilli", "chillies", "chili", "mirch", "मिर्च"),
+                ("grandmother", "dadi", "दादी"),
+                ("nani", "नानी"),
+                ("bicycle", "cycle", "साइकिल"),
+                ("childhood", "bachpan", "बचपन"),
+            )
+            for grp in groups:
+                if any(g in low for g in grp):
+                    extra.extend(grp)
+            return " ".join(extra)
+
+        for r in mem_rows:
+            phrases = self.db.loads_json(r.get("phrases_json"), []) or []
+            if phrases:
+                for i, p in enumerate(phrases):
+                    ptxt = str(p.get("text") or "")
+                    segments.append({
+                        "memory_id": r["id"],
+                        "owner_id": owner_id,
+                        "transcript_revision": r.get("revision") or 1,
+                        "segment_id": str(p.get("id") or f"p{i}"),
+                        "first_word": p.get("first_word"),
+                        "last_word": p.get("last_word"),
+                        "start_ms": p.get("start_ms"),
+                        "end_ms": p.get("end_ms"),
+                        "source_type": "document" if r.get("kind") == "document" else "original",
+                        "source_asset_id": r.get("asset_id"),
+                        "title": r.get("title") or "Untitled memory",
+                        "speaker_label": r.get("speaker_label") or "Unnamed speaker",
+                        "text": ptxt,
+                        "aliases": _expand_aliases(ptxt + " " + str(r.get("title") or "")),
+                    })
+            elif (r.get("tr_text") or "").strip():
+                rtxt = str(r.get("tr_text") or "")
+                segments.append({
+                    "memory_id": r["id"],
+                    "owner_id": owner_id,
+                    "transcript_revision": r.get("revision") or 1,
+                    "segment_id": "p0",
+                    "first_word": None,
+                    "last_word": None,
+                    "start_ms": None,
+                    "end_ms": None,
+                    "source_type": "document" if r.get("kind") == "document" else "original",
+                    "source_asset_id": r.get("asset_id"),
+                    "title": r.get("title") or "Untitled memory",
+                    "speaker_label": r.get("speaker_label") or "Unnamed speaker",
+                    "text": rtxt,
+                    "aliases": _expand_aliases(rtxt + " " + str(r.get("title") or "")),
+                })
+
+        for f in fu_rows:
+            ans_txt = (f.get("answer_text") or "").strip()
+            if not ans_txt:
+                continue
+            segments.append({
+                "memory_id": f["memory_id"],
+                "owner_id": owner_id,
+                "transcript_revision": 1,
+                "segment_id": f"fu_{f['id']}",
+                "first_word": None,
+                "last_word": None,
+                "start_ms": 0 if f.get("answer_asset_id") else None,
+                "end_ms": f.get("answer_duration_ms") if f.get("answer_asset_id") else None,
+                "source_type": "followup_answer",
+                "source_asset_id": f.get("answer_asset_id"),
+                "answer_memory_id": f.get("answer_memory_id"),
+                "title": f.get("parent_title") or "Memory",
+                "speaker_label": f.get("parent_speaker") or "Follow-up speaker",
+                "text": ans_txt,
+                "aliases": str(f.get("field_name") or "") + " " + str(f.get("question_text") or ""),
+            })
+
+        if include_samples:
+            for s in sample_records():
+                segments.append({
+                    "memory_id": s["id"],
+                    "owner_id": owner_id,
+                    "transcript_revision": 1,
+                    "segment_id": "sample_p0",
+                    "first_word": None,
+                    "last_word": None,
+                    "start_ms": None,
+                    "end_ms": None,
+                    "source_type": "sample",
+                    "source_asset_id": None,
+                    "title": s["title"],
+                    "speaker_label": s["speaker_label"],
+                    "text": s["transcript"],
+                    "aliases": s["title"] + " " + _expand_aliases(s["transcript"] + " " + s["title"]),
+                })
+
+        # Optional Token Factory semantic embeddings (strictly opt-in + consented)
+        query_emb = None
+        used_embeddings = False
+        if use_embeddings and consent_granted and feature_enabled("BOLPOTLI_ENABLE_EMBEDDINGS") and self.sarvam.api_key and segments:
+            emb_cli = TokenFactoryEmbeddingsClient(self.sarvam.api_key)
+            res_id = ""
+            try:
+                est = estimate_embedding_inr(len(q) + sum(len(s["text"]) for s in segments[:20]))
+                res_id = self._reserve_budget("embeddings", emb_cli.MODEL, est, None, owner_id=owner_id)
+                texts = [emb_cli.format_query(q)] + [emb_cli.format_document(s["text"]) for s in segments[:20]]
+                emb_res = emb_cli.embed(texts, consent_granted=True)
+                vecs = emb_res.get("embeddings") or []
+                if len(vecs) == len(texts):
+                    query_emb = vecs[0]
+                    for s, v in zip(segments[:20], vecs[1:]):
+                        s["embedding"] = v
+                    used_embeddings = True
+                if res_id:
+                    self._settle_budget(res_id, "ok", emb_res.get("latency_ms", 0), estimate_embedding_inr(emb_res.get("prompt_tokens", 10)), owner_id=owner_id)
+            except Exception:
+                if res_id:
+                    self._settle_budget(res_id, "uncertain", 0, None, owner_id=owner_id)
+
+        ranked = hybrid_rank_segments(effective_query, segments, owner_id=owner_id, query_embedding=query_emb, top_k=top_k)
+
+        # If this is a conversational follow-up referencing a specific prior memory, prefer matches from that memory first
+        if is_followup_turn and ctx_mem_id and ranked:
+            same_mem = [m for m in ranked if str(m.get("memory_id") or "") == ctx_mem_id]
+            if same_mem:
+                other_mem = [m for m in ranked if str(m.get("memory_id") or "") != ctx_mem_id]
+                ranked = same_mem + other_mem
+
+        # Prism evidence verification (optional live, otherwise query-aware deterministic fallback)
+        prism_cli = PrismDecisionClient(self.sarvam.api_key if (use_prism and consent_granted and feature_enabled("BOLPOTLI_ENABLE_PRISM")) else "")
+        state = {
+            "question": q,
+            "sources": [
+                {
+                    "memory_id": m["memory_id"],
+                    "title": m.get("title") or "",
+                    "speaker_label": m.get("speaker_label") or "",
+                    "text": m["text"],
+                    "source_type": m["source_type"],
+                }
+                for m in ranked
+            ],
+            "followup_answer": next((m["text"] for m in ranked if m["source_type"] == "followup_answer"), ""),
+        }
+        used_prism = False
+        if use_prism and consent_granted and feature_enabled("BOLPOTLI_ENABLE_PRISM") and self.sarvam.api_key and ranked:
+            res_id = ""
+            try:
+                res_id = self._reserve_budget("prism_decision", prism_cli.MODEL, estimate_prism_inr(len(str(state))), None, owner_id=owner_id)
+                decision = prism_cli.evaluate(state, consent_granted=True)
+                used_prism = not decision.get("fallback", True)
+                if res_id:
+                    self._settle_budget(res_id, "ok", decision.get("latency_ms", 0), estimate_prism_inr(len(str(state)) // 4), owner_id=owner_id)
+            except Exception:
+                if res_id:
+                    self._settle_budget(res_id, "uncertain", 0, None, owner_id=owner_id)
+                decision = prism_cli.deterministic_fallback(state)
+        else:
+            decision = prism_cli.deterministic_fallback(state)
+
+        suff = ((decision.get("decisions") or {}).get("evidence_sufficiency") or {}).get("choice") or "insufficient"
+        if not ranked:
+            return {
+                "status": "absent",
+                "answer": "I could not find supporting evidence for that in your saved memories.",
+                "matches": [],
+                "decision": decision,
+                "suggested_followup": "Record a short note with this detail so you can find it later.",
+                "used_embeddings": used_embeddings,
+                "used_prism": used_prism,
+                "used_generation": False,
+                "generation_validated": False,
+                "conversation_context": None,
+            }
+
+        top = ranked[0]
+        used_generation = False
+        generation_validated = False
+        if suff == "contradictory":
+            status = "contradictory"
+            answer = "These recordings mention different details. Please review both sources below before choosing."
+            suggested = "Which of these recorded details should be kept?"
+        elif suff == "ambiguous":
+            status = "ambiguous"
+            answer = "Different recipes mention different measurements. Please specify which recipe or speaker you mean."
+            suggested = "Which recipe or speaker did you want to check?"
+        else:
+            status = "supported"
+            answer = f"{top['speaker_label']} mentioned: {top['text']}"
+            suggested = None
+
+            # Optional Sarvam 105B grounded synthesis (safe default: OFF)
+            # Skips LLM for simple single-source direct extraction unless explicitly opted in.
+            if (
+                use_generation
+                and consent_granted
+                and feature_enabled("BOLPOTLI_ENABLE_ASK_GENERATION")
+                and self.sarvam.api_key
+            ):
+                import hashlib
+                rev_sig = "|".join(
+                    sorted(
+                        f"{m.get('memory_id')}:{m.get('segment_id')}:{m.get('source_type')}:"
+                        f"{m.get('transcript_revision', 1)}:"
+                        f"{hashlib.sha256(str(m.get('text') or '').encode('utf-8')).hexdigest()[:16]}"
+                        for m in ranked[:6]
+                    )
+                )
+                cache_key = hashlib.sha256(
+                    f"askgen|{owner_id}|{q.lower()}|{rev_sig}|{get_llm_model()}".encode("utf-8")
+                ).hexdigest()
+                if not hasattr(self, "_ask_gen_cache"):
+                    self._ask_gen_cache: dict[str, str] = {}
+                cached_ans = self._ask_gen_cache.get(cache_key)
+                if cached_ans:
+                    answer = cached_ans
+                    used_generation = True
+                    generation_validated = True
+                else:
+                    res_id = ""
+                    try:
+                        est_llm = estimate_llm_inr(600, 384)
+                        res_id = self._reserve_budget("ask_generation", get_llm_model(), est_llm, None, owner_id=owner_id)
+                        gen_text, lat_ms, diag = self.sarvam.answer_grounded_ask(q, ranked[:6])
+                        ok, _reason = validate_generated_answer(gen_text, ranked[:6])
+                        if res_id:
+                            self._settle_budget(
+                                res_id,
+                                "ok" if ok else "validation_fallback",
+                                lat_ms,
+                                estimate_llm_inr(diag.get("prompt_tokens", 300), diag.get("completion_tokens", 120)),
+                                owner_id=owner_id,
+                            )
+                        if ok and gen_text:
+                            answer = gen_text
+                            used_generation = True
+                            generation_validated = True
+                            self._ask_gen_cache[cache_key] = gen_text
+                    except Exception:
+                        if res_id:
+                            self._settle_budget(res_id, "uncertain", 0, None, owner_id=owner_id)
+
+        next_ctx = {
+            "last_memory_id": top.get("memory_id"),
+            "last_title": top.get("title"),
+            "last_speaker": top.get("speaker_label"),
+        }
+        return {
+            "status": status,
+            "answer": answer,
+            "matches": ranked,
+            "decision": {
+                "model": decision.get("model"),
+                "sufficiency": suff,
+                "followup_action": ((decision.get("decisions") or {}).get("followup_necessity") or {}).get("choice"),
+                "fallback": bool(decision.get("fallback")),
+                "note": decision.get("note") or "",
+            },
+            "suggested_followup": suggested,
+            "used_embeddings": used_embeddings,
+            "used_prism": used_prism,
+            "used_generation": used_generation,
+            "generation_validated": generation_validated,
+            "conversation_context": next_ctx,
+        }
+
+    def scan_document(
+        self,
+        data: bytes,
+        mime_type: str,
+        *,
+        owner_id: str = "local",
+        consent_granted: bool = False,
+    ) -> dict[str, Any]:
+        if not consent_granted:
+            raise ServiceError(403, "consent_required", "Confirm permission before sending a document to Document AI.")
+        cli = DocumentAIClient(self.sarvam.api_key)
+        try:
+            clean_mime = cli.validate_document(data, mime_type)
+        except ProviderError as e:
+            raise ServiceError(e.status_code, e.code, e.message) from e
+        if not feature_enabled("BOLPOTLI_ENABLE_DOCUMENT_AI"):
+            raise ServiceError(503, "feature_disabled", "Document AI is disabled on this server. Enable BOLPOTLI_ENABLE_DOCUMENT_AI=1 to submit OCR jobs.")
+        res_id = self._reserve_budget("document_ai", "doc-ai-parse", 0.50, None, owner_id=owner_id)
+        try:
+            res = cli.submit_parse_job(data, clean_mime, consent_granted=True)
+            self._settle_budget(res_id, "ok", res.get("latency_ms", 0), 0.50, owner_id=owner_id)
+            jid = res.get("job_id") or ""
+            if jid:
+                if not hasattr(self, "_doc_job_owners"):
+                    self._doc_job_owners: dict[str, str] = {}
+                self._doc_job_owners[jid] = str(owner_id)
+                self._audit("document_ai_submit", jid, None, owner_id)
+            return res
+        except ProviderError as e:
+            self._settle_budget(res_id, f"error_{e.status_code}", 0, 0.0, owner_id=owner_id)
+            raise ServiceError(e.status_code if e.status_code < 500 else 502, e.code, e.message) from e
+
+    def get_document_job(self, job_id: str, *, owner_id: str = "local") -> dict[str, Any]:
+        # Strictly enforce owner scope before polling provider job status
+        owners = getattr(self, "_doc_job_owners", {})
+        rec_owner = owners.get(job_id)
+        if rec_owner is None:
+            row = self.db.query_one(
+                "SELECT actor_id FROM audit_events WHERE action = 'document_ai_submit' AND result = ? ORDER BY created_at DESC LIMIT 1",
+                (job_id,),
+                owner_id=owner_id,
+            )
+            rec_owner = str(row["actor_id"]) if row and row.get("actor_id") else None
+        if rec_owner is None or str(rec_owner) != str(owner_id):
+            raise ServiceError(404, "not_found", "Document job not found or unavailable.")
+        if not feature_enabled("BOLPOTLI_ENABLE_DOCUMENT_AI"):
+            raise ServiceError(503, "feature_disabled", "Document AI is disabled on this server.")
+        cli = DocumentAIClient(self.sarvam.api_key)
+        try:
+            st = cli.get_job_status(job_id)
+            if str(st.get("status") or "").lower() in ("completed", "done", "succeeded"):
+                results = cli.get_job_results(job_id)
+                return {"job_id": job_id, "status": "completed", "results": results, "source_type": "document"}
+            return {"job_id": job_id, "status": st.get("status") or "processing", "source_type": "document"}
+        except ProviderError as e:
+            raise ServiceError(e.status_code, e.code, e.message) from e
+
+    def dictate_journal(
+        self,
+        data: bytes,
+        mime_type: str,
+        *,
+        owner_id: str = "local",
+        language_code: str = "auto",
+        mode: str = "transcribe",
+        consent_granted: bool = False,
+    ) -> dict[str, Any]:
+        if not consent_granted:
+            raise ServiceError(403, "consent_required", "Confirm permission before sending audio to Sarvam Dictate.")
+        if not feature_enabled("BOLPOTLI_ENABLE_DICTATE"):
+            raise ServiceError(503, "feature_disabled", "Voice Journal (Dictate) is disabled on this server. Enable BOLPOTLI_ENABLE_DICTATE=1.")
+        cli = DictateClient(self.sarvam.api_key)
+        res_id = self._reserve_budget("dictate", "dictate", estimate_stt_inr(None, conservative=True), None, owner_id=owner_id)
+        try:
+            res = cli.dictate(data, mime_type, language_code=language_code, mode=mode, consent_granted=True)
+            self._settle_budget(res_id, "ok", res.get("latency_ms", 0), estimate_stt_inr(None, conservative=False), owner_id=owner_id)
+            return res
+        except ProviderError as e:
+            self._settle_budget(res_id, f"error_{e.status_code}", 0, 0.0, owner_id=owner_id)
+            raise ServiceError(e.status_code if e.status_code < 500 else 502, e.code, e.message) from e
